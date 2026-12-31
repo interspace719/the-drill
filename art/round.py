@@ -107,13 +107,13 @@ def ship(kind=(), spin=.2, flame=1.0, seed=1):
     return im
 
 
-def mole():
+def mole(f=0):
     """Seen from above while it digs, nose to the right."""
-    q = Z(74, 60)
+    q = Z(74, 60); sw = f * .55
     q.ell(28, 30, 21, 15, 'fur', 0, bias=-.08); q.ell(44, 30, 13, 11, 'fur', 5); q.chain([(54 + i * 1.6, 30 + i * .25, 5.6 - i * .42) for i in range(8)], 'fur', 5); q.ell(67.5, 32, 3.3, 3, 'pink', 9, bias=.12)
     for sy in (-1, 1):
-        q.ell(42, 30 + sy * 12, 7, 5, 'pink', 3, rot=sy * .7); q.ell(48, 30 + sy * 17, 6.4, 5.2, 'pink', 6, rot=sy * .3, bias=.06)
-        for i in range(5): a = sy * (-.35 + i * .34); q.ell(48 + math.cos(a) * 8.4, 30 + sy * 17 + math.sin(a) * 7, 4.0, 1.5, 'bone', 5, rot=a, bias=.25)
+        q.ell(42, 30 + sy * 12, 7, 5, 'pink', 3, rot=sy * .7); q.ell(48 - sw * 9, 30 + sy * (17 + sw * 2), 6.4, 5.2, 'pink', 6, rot=sy * .3, bias=.06)
+        for i in range(5): a = sy * (-.35 + i * .34 + sw * 1.2); q.ell(48 - sw * 9 + math.cos(a) * 8.4, 30 + sy * (17 + sw * 2) + math.sin(a) * 7, 4.0, 1.5, 'bone', 5, rot=a, bias=.25)
         q.ell(14, 30 + sy * 13, 5, 3, 'pink', -3, rot=-sy * .5)
     q.chain([(8 - i * .9, 30 + math.sin(i * .6) * 2, 2) for i in range(6)], 'pink', -2)
     for i in range(26): r = np.random.default_rng(i); q.dot(12 + r.integers(0, 34), 20 + r.integers(0, 20), '#66504e' if i % 2 else '#2e2029', 2)
@@ -139,11 +139,11 @@ def worm(pts, r0, mouth, teeth=14, w=216, h=320, ramp='worm'):
 def bez(p, n): t = np.linspace(0, 1, n)[:, None]; a, b, c, d = [np.array(x, float) for x in p]; return [tuple(v) for v in (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * d]
 
 
-def centi():
-    q = Z(98, 44); P = [(8 + i * 5.2, 22 + math.sin(i * .62) * 6) for i in range(14)]
+def centi(f=0):
+    q = Z(98, 44); ph = f * math.tau / 4; P = [(8 + i * 5.2, 22 + math.sin(i * .62 + ph) * 6) for i in range(14)]
     for i, (x, y) in enumerate(P):
         for sy in (-1, 1):
-            for j in range(6): q.ell(x - j * .7 + math.sin(i * 1.1) * j * .35, y + sy * (4 + j * 1.5), 1.1, 1.1, 'must' if j > 2 else 'chit', -4)
+            for j in range(6): q.ell(x - j * .7 + math.sin(i * 1.1 + ph) * j * .35, y + sy * (4 + j * 1.5), 1.1, 1.1, 'must' if j > 2 else 'chit', -4)
         q.ell(x, y, 4.2, 5.2, 'chit', i * .3, bias=.04)
     x, y = P[-1]; q.ell(x + 5, y, 5.4, 5.6, 'rust', 8)
     for sy in (-1, 1):
@@ -152,16 +152,16 @@ def centi():
     return q.img()
 
 
-def grub():
+def grub(f=0):
     q = Z(48, 42); n = 9
-    for i in range(n): a = 2.5 + i * .47; q.ell(24 + math.cos(a) * 11, 23 + math.sin(a) * 10, 8.6 - abs(i - 3) * .45, 8.6 - abs(i - 3) * .45, 'grub', i * 1.2, bias=-.02)
-    a = 2.5 + n * .47; x, y = 24 + math.cos(a) * 11, 23 + math.sin(a) * 10; q.ell(x, y, 5.4, 5.2, 'chit', 14); q.ell(x - 1, y + 5, 2.6, 1.4, 'void', 20, rot=.5)
+    for i in range(n): a = 2.5 + i * (.47 - f * .07); q.ell(24 + math.cos(a) * 11, 23 + math.sin(a) * 10, 8.6 - abs(i - 3) * .45, 8.6 - abs(i - 3) * .45, 'grub', i * 1.2, bias=-.02)
+    a = 2.5 + n * (.47 - f * .07); x, y = 24 + math.cos(a) * 11, 23 + math.sin(a) * 10; q.ell(x, y, 5.4, 5.2, 'chit', 14); q.ell(x - 1, y + 5, 2.6, 1.4, 'void', 20, rot=.5)
     for i in range(3): q.chain([(27 - i * 4 + j * .5, 22 + i * 1.6 + j * 1.2, 1.1) for j in range(4)], 'chit', 16)
     return q.img()
 
 
-def olm():
-    q = Z(96, 40); P = [(8 + i * 1.9, 20 + math.sin(i * .16) * 6) for i in range(36)]
+def olm(f=0):
+    q = Z(96, 40); P = [(8 + i * 1.9, 20 + math.sin(i * .16 + f * math.tau / 4) * 6 * (1 - i / 60)) for i in range(36)]
     for i, (x, y) in enumerate(P): t = i / 35; q.ell(x, y, 1.6 + 4.6 * math.sin(min(1, t * 1.5) * 1.57), 1.6 + 4.6 * math.sin(min(1, t * 1.5) * 1.57), 'pink', i * .1, bias=.16)
     x, y = P[-1]; q.ell(x + 6, y, 10, 6.6, 'pink', 6, bias=.2)
     for sy in (-1, 1):

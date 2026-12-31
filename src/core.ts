@@ -5,7 +5,7 @@
 interface Fam { name: string; text: string[]; }
 const FKEYS: string[] = ['F', 'E', 'G', 'C', 'M'];
 const FAM: { [k: string]: Fam } = {
-  F: { name: '불', text: ['더하기 1.5배', '더하기 3배'] },
+  F: { name: '불', text: ['더하기 2배', '더하기 4배'] },
   E: { name: '전기', text: ['마지막에 ×1.5', '마지막에 ×4'] },
   G: { name: '톱니', text: ['힘을 20% 덜 씀', '힘을 45% 덜 씀'] },
   C: { name: '저주', text: ['과부하 2배', '과부하 5배'] },
@@ -30,12 +30,12 @@ const PARTS: { [k: string]: PartDef } = {
   amp: { f: 'E', r: 3, w: 1, h: 1, name: '증폭기', v: [1.6, 2.2, 3.5], u: [0, 0, 0], d: (v) => `맞닿은 부품의 배수를 ${v}배로` },
 
   gear: { f: 'G', r: 1, w: 1, h: 1, name: '톱니바퀴', v: [14, 38, 105], u: [16, 44, 125], d: (v, u) => `힘 +${v}. 맞닿은 톱니 부품마다 +${u}` },
-  chain: { f: 'G', r: 1, w: 1, h: 2, name: '사슬', v: [0.1, 0.2, 0.4], u: [0, 0, 0], d: (v) => `발진할 때마다 배수가 ${v}씩 영원히 자람` },
-  shaft: { f: 'G', r: 2, w: 3, h: 1, name: '굴대', v: [0.2, 0.36, 0.7], u: [0, 0, 0], d: (v) => `맞닿은 톱니 부품마다 배수 +${v}` },
+  chain: { f: 'G', r: 1, w: 1, h: 2, name: '사슬', v: [0.15, 0.3, 0.6], u: [0, 0, 0], d: (v) => `발진할 때마다 배수가 ${v}씩 영원히 자람` },
+  shaft: { f: 'G', r: 2, w: 3, h: 1, name: '굴대', v: [0.25, 0.45, 0.9], u: [0, 0, 0], d: (v) => `맞닿은 톱니 부품마다 배수 +${v}` },
   saw: { f: 'G', r: 2, w: 1, h: 2, name: '옆 톱날', v: [30, 80, 230], u: [1, 2, 3], d: (v, u) => `힘 +${v}. 양옆 ${u}칸을 공짜로 부숨` },
   spring: { f: 'G', r: 3, w: 2, h: 2, name: '태엽', v: [1, 2, 3], u: [0, 0, 0], d: (v) => `맞닿은 부품이 ${v}번 더 작동` },
 
-  heart: { f: 'C', r: 1, w: 1, h: 1, name: '금 간 심장', v: [1.7, 2.3, 3.6], u: [0, 0, 0], d: (v) => `배수 ×${v}. 발진할 때마다 0.15씩 약해짐` },
+  heart: { f: 'C', r: 1, w: 1, h: 1, name: '금 간 심장', v: [1.6, 2.1, 3.2], u: [0, 0, 0], d: (v) => `배수 ×${v}. 발진할 때마다 0.15씩 약해짐` },
   shell: { f: 'C', r: 1, w: 1, h: 1, name: '빈 껍데기', v: [0.2, 0.35, 0.65], u: [0, 0, 0], d: (v) => `맞닿은 빈칸마다 배수 +${v}` },
   leech: { f: 'C', r: 2, w: 1, h: 2, name: '거머리', v: [5, 9, 16], u: [0, 0, 0], d: (v) => `괴물을 갈 때마다 힘 ${v}% 회복` },
   rage: { f: 'C', r: 2, w: 2, h: 2, name: '폭주 기관', v: [2.3, 3.4, 5.5], u: [0, 0, 0], d: (v) => `배수 ×${v}. 대신 좌우 조종이 뒤집힘` },
@@ -79,13 +79,12 @@ const STRATA: Stratum[] = [
 ];
 interface Gate { name: string; trait: string; text: string; }
 const GATES: Gate[] = [
-  { name: '나무 문', trait: '', text: '' }, { name: '구리 문', trait: '', text: '' }, { name: '자석 문', trait: 'top', text: '맨 윗줄 부품이 꺼짐' },
-  { name: '턱뼈 문', trait: '', text: '' }, { name: '쇳물 문', trait: 'half', text: '더하기가 절반' }, { name: '천장', trait: 'two', text: '발진 기회가 2번뿐' }
+  { name: '나무 문', trait: '', text: '' }, { name: '구리 문', trait: '', text: '' }, { name: '자석 문', trait: '', text: '' },
+  { name: '턱뼈 문', trait: 'top', text: '맨 윗줄 부품을 물어 절반만 작동' }, { name: '쇳물 문', trait: 'half', text: '더하기가 절반' }, { name: '천장', trait: 'two', text: '발진 기회가 2번뿐' }
 ];
 /* 지층마다 흙 한 칸의 단단함. 자동 플레이로 맞춘 값 */
-const TUNE = { h: [1.6, 9, 50, 300, 1900, 12000], past: 9, gate: 130 };
+const TUNE = { h: [1.1, 6, 55, 820, 42000, 3000000], past: 9, gate: 130 };
 const TRIES = 3;
-const COLS = 18, DRILL_W = 4;
 const GW = 5, GH = 7;   // 배의 최대 칸
 
 function hardOf(k: number): number { return k < 6 ? TUNE.h[k] : TUNE.h[5] * Math.pow(TUNE.past, k - 5); }
@@ -93,7 +92,7 @@ function stratumOf(k: number): Stratum { return k < 6 ? STRATA[k] : { name: '더
 function gateOf(k: number): Gate {
   if (k < 6) return GATES[k];
   const q = k % 6;
-  if (q === 1) return { name: `${k + 1}번째 문`, trait: 'top', text: '맨 윗줄 부품이 꺼짐' };
+  if (q === 1) return { name: `${k + 1}번째 문`, trait: 'top', text: '맨 윗줄 부품은 절반만 작동' };
   if (q === 3) return { name: `${k + 1}번째 문`, trait: 'half', text: '더하기가 절반' };
   if (q === 5) return { name: `${k + 1}번째 문`, trait: 'two', text: '발진 기회가 2번뿐' };
   return { name: `${k + 1}번째 문`, trait: '', text: '' };
@@ -151,7 +150,7 @@ function canPlace(s: Run, id: string, rot: number, gx: number, gy: number, skip:
   for (const p of s.ship) { if (p.uid === skip) continue; if (gx < p.x + pw(p) && p.x < gx + w && gy < p.y + ph(p) && p.y < gy + h) return false; }
   return true;
 }
-function cellCostOf(s: Run): number { return s.freeCells > 0 ? 0 : 20 + s.bought * 5; }
+function cellCostOf(s: Run): number { return s.freeCells > 0 ? 0 : 20 + s.bought * 6; }
 function canGrow(s: Run, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= GW || y >= GH || s.cells[y][x]) return false;
   return (x > 0 && s.cells[y][x - 1]) || (x < GW - 1 && s.cells[y][x + 1]) || (y > 0 && s.cells[y - 1][x]) || (y < GH - 1 && s.cells[y + 1][x]);
@@ -167,7 +166,7 @@ function buyCell(s: Run, x: number, y: number): boolean {
    힘 = (기본 + 더하기 전부) x 곱하기 전부. steps 를 화면이 그대로 재생한다. */
 interface Step { uid: number; kind: string; v: number; from: number; to: number; }
 interface Fx { soil: number; rock: number; gate: number; side: number; magnet: number; leech: number; plate: number; ore: number; flip: boolean; over: number; charges: number; income: number; gold: number; }
-interface Calc { P: number; add: number; mul: number; steps: Step[]; fam: { [k: string]: number }; tier: { [k: string]: number }; fx: Fx; off: boolean[]; touch: number[][]; }
+interface Calc { P: number; add: number; mul: number; steps: Step[]; fam: { [k: string]: number }; tier: { [k: string]: number }; fx: Fx; off: boolean[]; bit: boolean[]; touch: number[][]; }
 const SCALE: number[] = [1, 2.7, 7.5];
 
 function calc(s: Run, mean: boolean): Calc {
@@ -176,18 +175,18 @@ function calc(s: Run, mean: boolean): Calc {
   for (const p of s.ship) fam[PARTS[p.id].f]++;
   for (const k of FKEYS) { if (fam[k] > 0 && hasRelic(s, 'bridge')) fam[k]++; tier[k] = fam[k] >= SYN_AT[1] ? 2 : fam[k] >= SYN_AT[0] ? 1 : 0; }
   let topRow = 0; while (topRow < GH - 1 && !rowHas(s, topRow)) topRow++;
-  const off: boolean[] = [], touch: number[][] = [], empties: number[] = [], top: boolean[] = [];
+  const off: boolean[] = [], touch: number[][] = [], empties: number[] = [], top: boolean[] = [], half0: boolean[] = [];
   for (let i = 0; i < n; i++) {
     const p = s.ship[i], w = pw(p), h = ph(p), t: number[] = []; let e = 0;
     for (let x = 0; x < w; x++) { e += see(o, p.x + x, p.y - 1, t); e += see(o, p.x + x, p.y + h, t); }
     for (let y = 0; y < h; y++) { e += see(o, p.x - 1, p.y + y, t); e += see(o, p.x + w, p.y + y, t); }
-    touch.push(t); empties.push(e); top.push(p.y === topRow); off.push(trait === 'top' && p.y === topRow);
+    touch.push(t); empties.push(e); top.push(p.y === topRow); off.push(false); half0.push(trait === 'top' && p.y === topRow);
   }
   /* 화면에서 켜지는 순서: 아래에서 위, 왼쪽에서 오른쪽 */
   const order: number[] = []; for (let i = 0; i < n; i++) order.push(i);
   order.sort((a, b) => { const A = s.ship[a], B = s.ship[b]; const d = (B.y + ph(B)) - (A.y + ph(A)); return d !== 0 ? d : A.x !== B.x ? A.x - B.x : a - b; });
 
-  const addSyn = tier.F === 2 ? 3 : tier.F === 1 ? 1.5 : 1, half = trait === 'half' ? 0.5 : 1;
+  const addSyn = tier.F === 2 ? 4 : tier.F === 1 ? 2 : 1, half = trait === 'half' ? 0.5 : 1;
   const base = hasRelic(s, 'start') ? 200 : 40;
   let sum = base, mul = 1; const steps: Step[] = [];
   const times: number[] = [], bAdd: number[] = [], bMul: number[] = [];
@@ -195,6 +194,7 @@ function calc(s: Run, mean: boolean): Calc {
     let t = 1, a = 1, m = 1;
     for (const j of touch[i]) { if (off[j]) continue; const q = s.ship[j]; if (q.id === 'spring') t += pv(q); if (q.id === 'furnace') a *= pv(q); if (q.id === 'amp') m *= pv(q); }
     if (top[i] && hasRelic(s, 'seal')) t++;
+    if (half0[i]) { a *= 0.5; m *= 0.5; }
     times.push(t); bAdd.push(a); bMul.push(m);
   }
   for (const i of order) {
@@ -206,7 +206,7 @@ function calc(s: Run, mean: boolean): Calc {
     else if (p.id === 'flame' || p.id === 'powder' || p.id === 'saw' || p.id === 'finder') a = v;
     else if (p.id === 'safe') a = u;
     else if (p.id === 'piggy') a = v * Math.floor(s.money / 10);
-    if (a > 0) for (let q = 0; q < times[i]; q++) { const g = Math.round(a * bAdd[i] * addSyn * half), f = sum; sum += g; steps.push({ uid: p.uid, kind: 'add', v: g, from: f, to: sum }); }
+    if (a > 0) for (let q = 0; q < times[i]; q++) { const g = Math.max(1, Math.round(a * bAdd[i] * addSyn * half)), f = sum; sum += g; steps.push({ uid: p.uid, kind: 'add', v: g, from: f, to: sum }); }
   }
   let P = sum;
   for (const i of order) {
@@ -246,7 +246,7 @@ function calc(s: Run, mean: boolean): Calc {
     else if (p.id === 'rage') flips++;
   }
   fx.soil = soft * (hasRelic(s, 'hull') ? 0.75 : 1); fx.rock = soft; fx.gate = gcut; fx.flip = flips % 2 === 1; fx.side = Math.min(6, fx.side);
-  return { P, add: sum, mul, steps, fam, tier, fx, off, touch };
+  return { P, add: sum, mul, steps, fam, tier, fx, off, bit: half0, touch };
 }
 function rowHas(s: Run, y: number): boolean { for (let x = 0; x < GW; x++) if (s.cells[y][x]) return true; return false; }
 function see(o: number[][], x: number, y: number, t: number[]): number {
@@ -263,70 +263,67 @@ function overdrive(P: number, peak: number, over: number): Over {
   return { gain: Math.round(peak * 0.6 * q * over), q, label };
 }
 
-/* ---------- 지형 ---------- */
-const T_AIR = 0, T_SOIL = 1, T_ROCK = 2, T_HARD = 3, T_ORE = 4, T_GEM = 5, T_CRATE = 6, T_BOMB = 7;
-const MULT: number[] = [0, 1, 3, 8, 1.5, 2, 4, 1];
-const MON_COST = 6;
-class Noise {
-  g: number[][]; w: number; h: number;
-  constructor(r: Rng, w: number, h: number) { this.w = w; this.h = h; this.g = []; for (let y = 0; y < h; y++) { const q: number[] = []; for (let x = 0; x < w; x++) q.push(r.f()); this.g.push(q); } }
-  at(x: number, y: number): number {
-    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
-    const x0 = xi % this.w, x1 = (xi + 1) % this.w, y0 = yi % this.h, y1 = (yi + 1) % this.h;
-    return (this.g[y0][x0] * (1 - u) + this.g[y0][x1] * u) * (1 - v) + (this.g[y1][x0] * (1 - u) + this.g[y1][x1] * u) * v;
+/* ---------- 지형 ----------
+   땅은 매끈한 곡선으로 파인다. 바위와 광석은 칸이 아니라 모양이 제각각인 덩어리. 단위는 도트(px), 위가 + */
+const O_ROCK = 1, O_HARD = 2, O_ORE = 3, O_GEM = 4, O_CRATE = 5, O_BOMB = 6, O_MON = 7;
+const WORLD_W = 216, ROW = 12, DRILL_R = 24, GATE_H = 60;
+const STONE_R: number[] = [10, 16, 24];
+/* 괴물: 몸집, 갈 때 드는 힘(흙 몇 칸어치), 떨구는 돈 */
+interface MonDef { id: string; r: number; cost: number; money: number; }
+const MONS: MonDef[] = [
+  { id: 'grub', r: 15, cost: 7, money: 3 }, { id: 'mole', r: 22, cost: 15, money: 6 }, { id: 'olm', r: 20, cost: 10, money: 4 },
+  { id: 'centi', r: 22, cost: 14, money: 6 }, { id: 'worm', r: 26, cost: 42, money: 20 }
+];
+const MON_AT: number[][] = [[0, 0, 0, 1], [0, 2, 2, 1], [1, 3, 3, 0], [3, 3, 4, 0], [3, 4, 2, 3], [3, 4, 4, 1]];
+interface Obj { t: number; x: number; y: number; r: number; v: number; m: number; alive: boolean; ph: number; dir: number; }
+interface Cave { x: number; y: number; rx: number; ry: number; }
+interface Layer { k: number; len: number; objs: Obj[]; caves: Cave[]; h: number; }
+
+function placeObj(L: Layer, r: Rng, t: number, rad: number, v: number, m: number, gap: number, y0: number): Obj | undefined {
+  for (let q = 0; q < 12; q++) {
+    const x = 6 + r.f() * (WORLD_W - 12), y = y0 + r.f() * (L.len - y0 - 34); let ok = true;
+    for (const o of L.objs) { const dx = o.x - x, dy = o.y - y, d = o.r + rad + gap; if (dx * dx + dy * dy < d * d) { ok = false; break; } }
+    if (ok) { const o: Obj = { t, x, y, r: rad, v, m, alive: true, ph: r.f(), dir: r.f() < 0.5 ? -1 : 1 }; L.objs.push(o); return o; }
   }
+  return undefined;
 }
-interface Mon { x: number; y: number; big: boolean; alive: boolean; ph: number; }
-interface Layer { k: number; rows: number[][]; mons: Mon[]; h: number; }
-/* 한 지층. rows[0] 이 맨 아래. old: 이미 문을 부순 지층이면 광석이 덜 나온다 */
+/* 한 지층. y=0 이 맨 아래. old: 이미 문을 부순 지층이면 광석이 덜 나온다 */
 function makeLayer(k: number, seed: number, ore: number, old: boolean): Layer {
-  const r = new Rng(seed), R = stratumOf(k).rows, n1 = new Noise(r, 9, 17), n2 = new Noise(r, 11, 23), z = Math.min(k, 6), rows: number[][] = [], mons: Mon[] = [];
-  for (let y = 0; y < R; y++) {
-    const row: number[] = [];
-    for (let x = 0; x < COLS; x++) {
-      const a = n1.at(x / 3.4, y / 3.1), b = n2.at(x / 2.6, y / 2.2); let t = T_SOIL;
-      if (a > 0.66 - z * 0.006) t = T_ROCK;
-      if (a > 0.80 - z * 0.006) t = T_HARD;
-      if (b < 0.17 && y >= 4) t = T_AIR;
-      row.push(t);
-    }
-    rows.push(row);
-  }
-  const veins = Math.round((4 + R / 9) * ore * (old ? 0.4 : 1));
+  const r = new Rng(seed), len = stratumOf(k).rows * ROW, z = Math.min(k, 6), L: Layer = { k, len, objs: [], caves: [], h: hardOf(k) };
+  if (!old) { const c = 1 + Math.floor(len / 900); for (let i = 0; i < c; i++) placeObj(L, r, O_CRATE, 13, 0, 0, 8, 140 + i * 300); }
+  const mons = MON_AT[k % 6], nm = Math.round(len / 105 * (1 + z * 0.05));
+  for (let i = 0; i < nm; i++) { const id = mons[r.i(mons.length)], o = placeObj(L, r, O_MON, MONS[id].r, 0, id, 10, 110); if (o !== undefined) { if (id === 4) o.x = o.dir < 0 ? WORLD_W - 26 : 26; L.caves.push({ x: o.x, y: o.y, rx: MONS[id].r + 12, ry: MONS[id].r * 0.8 + 6 }); } }
+  const nr = Math.round(len / 33);
+  for (let i = 0; i < nr; i++) { const q = r.f(), s = q < 0.42 ? 0 : q < 0.8 ? 1 : 2, hard = r.f() < 0.16 + z * 0.02; placeObj(L, r, hard ? O_HARD : O_ROCK, STONE_R[s], r.i(3), 0, 4, 60); }
+  for (let i = 0; i < Math.floor(len / 260); i++) placeObj(L, r, O_BOMB, 9, 0, 0, 5, 90);
+  const veins = Math.round(len / 130 * ore * (old ? 0.3 : 1));
   for (let i = 0; i < veins; i++) {
-    let x = r.i(COLS), y = 2 + r.i(R - 3); const len = 2 + r.i(4), gem = r.f() < 0.10 + z * 0.02;
-    for (let j = 0; j < len; j++) {
-      if (y > 0 && y < R && x >= 0 && x < COLS) rows[y][x] = gem ? T_GEM : T_ORE;
-      if (r.f() < 0.5) x += r.f() < 0.5 ? 1 : -1; else y += r.f() < 0.5 ? 1 : -1;
+    let x = 14 + r.f() * (WORLD_W - 28), y = 50 + r.f() * (len - 100), a = r.f() * 6.28; const gem = r.f() < 0.10 + z * 0.02, n = 3 + r.i(4);
+    for (let j = 0; j < n; j++) {
+      let ok = x > 6 && x < WORLD_W - 6 && y > 20 && y < len - 30; if (ok) for (const o of L.objs) { const dx = o.x - x, dy = o.y - y, d = o.r + 6; if (dx * dx + dy * dy < d * d) { ok = false; break; } }
+      if (ok) L.objs.push({ t: gem ? O_GEM : O_ORE, x, y, r: 7, v: r.i(3), m: 0, alive: true, ph: r.f(), dir: 1 });
+      a += (r.f() - 0.5) * 1.6; x += Math.cos(a) * 14; y += Math.sin(a) * 14;
     }
   }
-  if (!old) {
-    const crates = 1 + Math.floor(R / 80);
-    for (let i = 0; i < crates; i++) {
-      const x = r.f() < 0.5 ? 1 + r.i(5) : COLS - 7 + r.i(5), y = 12 + Math.floor((i + r.f() * 0.8) * (R - 18) / crates);
-      for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) rows[y + dy][x + dx] = T_AIR;
-      rows[y][x] = T_CRATE;
-    }
-  }
-  for (let i = 0; i < Math.floor(R / 14); i++) { const x = r.i(COLS), y = 4 + r.i(R - 6); if (rows[y][x] !== T_CRATE) rows[y][x] = T_BOMB; }
-  const M = Math.round(R * (0.30 + z * 0.02));
-  for (let i = 0; i < M; i++) {
-    const x = r.i(COLS - 1), y = 4 + r.i(R - 6), big = r.f() < 0.12 + z * 0.015; let ok = true;
-    for (const m of mons) if (Math.abs(m.x - x) < 3 && Math.abs(m.y - y) < 3) ok = false;
-    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) if (rows[y + dy][x + dx] === T_CRATE) ok = false;
-    if (!ok) continue;
-    for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) rows[y + dy][x + dx] = T_AIR;
-    mons.push({ x, y, big, alive: true, ph: r.f() });
-  }
-  return { k, rows, mons, h: hardOf(k) };
+  const nc = Math.floor(len / 240); for (let i = 0; i < nc; i++) L.caves.push({ x: r.f() * WORLD_W, y: 80 + r.f() * (len - 160), rx: 14 + r.f() * 22, ry: 10 + r.f() * 13 });
+  L.objs.sort((a, b) => a.y - b.y); return L;
 }
-function drillCost(t: number, h: number, fx: Fx): number { return MULT[t] * h * (t === T_SOIL || t === T_ORE ? fx.soil : fx.rock); }
-function oreMoney(s: Run, gem: boolean): number { return (gem ? 9 : 3) + (hasRelic(s, 'lamp') ? 1 : 0); }
+/* 흙을 dist 만큼 뚫는 데 드는 힘 */
+function soilCost(h: number, dist: number, fx: Fx): number { return h * 4 * dist / ROW * fx.soil; }
+/* 덩어리 하나를 부수는 데 드는 힘 */
+function objCost(o: Obj, h: number, fx: Fx): number {
+  if (o.t === O_ROCK) return h * 2.2 * o.r * o.r * 0.0218 * fx.rock;
+  if (o.t === O_HARD) return h * 5.5 * o.r * o.r * 0.0218 * fx.rock;
+  if (o.t === O_MON) return h * MONS[o.m].cost * fx.rock;
+  if (o.t === O_CRATE) return h * 4 * fx.rock;
+  return 0;
+}
+function oreMoney(s: Run, gem: boolean): number { return (gem ? 10 : 3) + (hasRelic(s, 'lamp') ? 1 : 0); }
 
 /* 바닥에서 지금 문까지 뚫는 데 드는 힘의 어림값 */
 function needOf(s: Run, fx: Fx): number {
   let n = s.gateHp * fx.gate;
-  for (let j = 0; j <= s.gate; j++) n += stratumOf(j).rows * 4 * hardOf(j) * (0.84 * fx.soil + 0.42 * fx.rock);
+  for (let j = 0; j <= s.gate; j++) n += stratumOf(j).rows * 4 * hardOf(j) * (0.80 * fx.soil + 0.24 * fx.rock);
   return Math.round(n);
 }
 

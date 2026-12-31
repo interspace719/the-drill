@@ -1,6 +1,6 @@
 /* 자동 플레이. 실제 규칙 코드(core)를 그대로 불러 봇이 수백 판을 돌린다. */
 const fs = require('fs'), path = require('path'), vm = require('vm');
-const names = 'PARTS PKEYS FAM FKEYS RELICS RKEYS TUNE COLS GW GH Rng newRun calc canPlace canGrow buyCell cellCostOf makeLayer drillCost oreMoney overdrive openShop reroll rollCost lootFor relicsFor priceOf sellPrice mergeAll dropPart gainPart takeRelic settle breakGate hasRelic mkPart pw ph fmt gateHpOf needOf hardOf stratumOf UNLOCKS T_AIR T_ORE T_GEM T_CRATE MON_COST'.split(' ');
+const names = 'PARTS PKEYS FAM FKEYS RELICS RKEYS TUNE GW GH Rng newRun calc canPlace canGrow buyCell cellCostOf makeLayer soilCost objCost oreMoney overdrive openShop reroll rollCost lootFor relicsFor priceOf sellPrice mergeAll dropPart gainPart takeRelic settle breakGate hasRelic mkPart pw ph fmt gateHpOf needOf hardOf stratumOf UNLOCKS O_ROCK O_HARD O_ORE O_GEM O_CRATE O_BOMB O_MON MONS ROW DRILL_R WORLD_W'.split(' ');
 const code = fs.readFileSync(path.join(__dirname, '../build/core.js'), 'utf8') + '\n;({' + names.join(',') + '})';
 const C = vm.runInThisContext(code);
 const { PARTS } = C;
@@ -29,22 +29,21 @@ function arrange(s, bias, r, iters) {
 function trimStore(s, bias, extra) { while (s.store.length > s.storeMax - (extra || 0)) { let j = 0, bv = 1e99; s.store.forEach((p, i) => { const v = p.star * 10 + PARTS[p.id].r; if (v < bv) { bv = v; j = i; } }); s.money += C.sellPrice(s, s.store[j]); s.store.splice(j, 1); } }
 
 function fly(s, skill, r, stopAt, cap) {
-  const g = C.calc(s, false), fx = g.fx; let P = g.P, peak = P, ch = fx.charges, money = 0, x = 7, broke = 0, start = s.gate, k = 0, rows = 0, crates = 0;
+  const g = C.calc(s, false), fx = g.fx; let P = g.P, peak = P, ch = fx.charges, money = 0, x = 108, broke = 0, start = s.gate, k = 0, crates = 0, used = 0, len = 0;
   const over = () => { if (ch > 0) { ch--; const q = [[.3, .55], [.72, .85], [.9, 1]][skill]; if (skill === 0 && r.f() < .25) return false; P += Math.round(peak * .6 * (q[0] + (q[1] - q[0]) * r.f()) * fx.over); return true; } return false; };
-  const spend = c => { P -= c; if (P <= 0) { P = 0; return over(); } return true; };
-  const end = () => ({ k, broke, money: Math.round(money * fx.gold), P0: g.P, rows, crates, income: fx.income });
+  const spend = c => { P -= c; used += c; if (P <= 0) { P = 0; return over(); } return true; };
+  const end = () => ({ k, broke, money: Math.round(money * fx.gold), P0: g.P, crates, income: fx.income, len }), RR = C.DRILL_R, side = fx.side * 12, mag = fx.magnet * 12;
   for (; ; k++) {
-    const L = C.makeLayer(k, r.i(1e9), fx.ore, k < start), mon = {}; L.mons.forEach(m => (mon[m.y] = mon[m.y] || []).push(m));
-    for (let y = 0; y < L.rows.length; y++) {
-      rows++;
-      if (skill > 0) { let bx = x, bc = 1e99; for (const nx of [x - 1, x, x + 1]) { if (nx < 0 || nx > C.COLS - 4) continue; let c = nx === x ? 0 : L.h * 1.5; for (let q = 0; q < 6 && y + q < L.rows.length; q++) for (let d = 0; d < 4; d++) { const t = L.rows[y + q][nx + d]; c += C.drillCost(t, L.h, fx); if (t === C.T_ORE || t === C.T_GEM) c -= L.h * 2.5; if (t === C.T_CRATE) c -= L.h * 20; } if (c < bc) { bc = c; bx = nx; } } x = bx; }
-      for (let d = -Math.max(fx.side, fx.magnet); d < 4 + Math.max(fx.side, fx.magnet); d++) {
-        const cx = x + d; if (cx < 0 || cx >= C.COLS) continue; const t = L.rows[y][cx], front = d >= 0 && d < 4, side = d >= -fx.side && d < 4 + fx.side, mag = d >= -fx.magnet && d < 4 + fx.magnet;
-        if (t === 0) continue; const ore = t === C.T_ORE || t === C.T_GEM;
-        if (ore && (side || mag)) { money += C.oreMoney(s, t === C.T_GEM); P += peak * fx.plate; } if (t === C.T_CRATE && side) crates++;
-        if (front && !spend(C.drillCost(t, L.h, fx))) return end();
+    const L = C.makeLayer(k, r.i(1e9), fx.ore, k < start); let i = 0, tx = x;
+    for (let y = 0; y < L.len; y += 12) {
+      len += 12;
+      if (skill > 0 && y % 36 === 0) { let best = 1e99; for (let nx = 24; nx <= 192; nx += 12) { let c = Math.abs(nx - x) * L.h * .12; for (let j = i; j < L.objs.length && L.objs[j].y < y + 190; j++) { const o = L.objs[j], reach = Math.max(12, (o.y - y) * .9); if (Math.abs(nx - x) > reach + 30) continue; const d = Math.abs(o.x - nx); if (d < o.r + RR) { c += C.objCost(o, L.h, fx); if (o.t === C.O_ORE || o.t === C.O_GEM) c -= L.h * 4; if (o.t === C.O_CRATE) c -= L.h * 90; if (o.t === C.O_MON && fx.leech) c -= peak * fx.leech * .5; } } if (c < best) { best = c; tx = nx; } } }
+      const dx = Math.max(-10.5, Math.min(10.5, tx - x)); x += dx; if (!spend(C.soilCost(L.h, Math.hypot(12, dx), fx))) return end();
+      while (i < L.objs.length && L.objs[i].y < y + 12) {
+        const o = L.objs[i++], d = Math.abs(o.x - x) - o.r, ore = o.t === C.O_ORE || o.t === C.O_GEM; if (d > RR + Math.max(side, ore ? mag : 0)) continue;
+        if (ore) { money += C.oreMoney(s, o.t === C.O_GEM); P += peak * fx.plate; } if (o.t === C.O_CRATE) crates++; if (o.t === C.O_MON) { money += C.MONS[o.m].money; P += peak * fx.leech; }
+        if (d < RR && !spend(C.objCost(o, L.h, fx))) return end();
       }
-      for (const m of mon[y] || []) { if (m.x + 1 >= x - fx.side && m.x <= x + 3 + fx.side) { const free = m.x + 1 < x || m.x > x + 3; money += m.big ? 6 : 2; P += peak * fx.leech * (m.big ? 2 : 1); if (!free && !spend(C.MON_COST * L.h * (m.big ? 3 : 1) * fx.rock)) return end(); } }
       peak = Math.max(peak, P);
     }
     if (k === s.gate) {
@@ -69,7 +68,7 @@ function playRun(seed, bot, stopAt) {
     }
     if (!bot.random) arrange(s, bot.bias, r, it);
     const g0 = s.gate, cz = C.calc(s, true), need = C.needOf(s, cz.fx), f = fly(s, bot.skill, r, stopAt, bot.pace ? bot.pace[s.launches] : undefined); if (bot.pace) s.tries = 3; s.money += f.money; s.bestP = Math.max(s.bestP, f.P0);
-    log.push({ need, ratio: f.P0 / need, g: g0, P: f.P0, k: f.k, broke: f.broke, money: f.money, hold: s.money, rows: f.rows, n: s.ship.length, cells: s.nCells });
+    log.push({ need, ratio: f.P0 / need, g: g0, P: f.P0, k: f.k, broke: f.broke, money: f.money, hold: s.money, n: s.ship.length, cells: s.nCells });
     for (let q = 0; q < f.broke; q++) { const ch = C.relicsFor(s); C.takeRelic(s, bot.random ? ch[r.i(ch.length)] : ch.sort((a, b) => W[b] - W[a])[0]); C.mergeAll(s); }
     C.settle(s, f.broke, f.income); if (s.over || s.gate >= stopAt) break;
     for (let q = 0; q < f.crates; q++) { trimStore(s, bot.bias, 1); if (C.gainPart(s, C.lootFor(s, f.k)[0])) C.mergeAll(s); }
