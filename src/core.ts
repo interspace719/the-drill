@@ -337,7 +337,7 @@ function rollPart(s: Run, k: number, lucky: boolean): string {
   return pool[s.r.i(pool.length)];
 }
 function fillShop(s: Run): void { s.shop = []; for (let i = 0; i < 4; i++) s.shop.push({ id: rollPart(s, s.gate, false), sold: false }); }
-function openShop(s: Run): void { s.rerolls = 0; s.freeRoll = hasRelic(s, 'regular'); fillShop(s); }
+function openShop(s: Run): void { s.rerolls = 0; s.freeRoll = hasRelic(s, 'regular'); fillShop(s); if (s.launches === 0) { const a = ['tank', 'gear', 'boiler', 'coil'], i = s.r.i(4); s.shop[0].id = a[i]; s.shop[1].id = a[(i + 1 + s.r.i(3)) % 4]; } }
 function rollCost(s: Run): number { return s.freeRoll ? 0 : 20 + s.rerolls * 10; }
 function reroll(s: Run): boolean { const c = rollCost(s); if (s.money < c) return false; s.money -= c; if (s.freeRoll) s.freeRoll = false; else s.rerolls++; fillShop(s); return true; }
 function lootFor(s: Run, k: number): string[] { const out: string[] = []; let g = 0; while (out.length < 3 && g < 60) { g++; const id = rollPart(s, k + 1, true); if (out.indexOf(id) < 0) out.push(id); } return out; }

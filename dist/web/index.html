@@ -565,7 +565,11 @@ function rollPart(s, k, lucky) {
 }
 function fillShop(s) { s.shop = []; for (let i = 0; i < 4; i++)
     s.shop.push({ id: rollPart(s, s.gate, false), sold: false }); }
-function openShop(s) { s.rerolls = 0; s.freeRoll = hasRelic(s, 'regular'); fillShop(s); }
+function openShop(s) { s.rerolls = 0; s.freeRoll = hasRelic(s, 'regular'); fillShop(s); if (s.launches === 0) {
+    const a = ['tank', 'gear', 'boiler', 'coil'], i = s.r.i(4);
+    s.shop[0].id = a[i];
+    s.shop[1].id = a[(i + 1 + s.r.i(3)) % 4];
+} }
 function rollCost(s) { return s.freeRoll ? 0 : 20 + s.rerolls * 10; }
 function reroll(s) { const c = rollCost(s); if (s.money < c)
     return false; s.money -= c; if (s.freeRoll)
@@ -1582,7 +1586,7 @@ function drawGate(j, y) {
 /* 발사장: 배가 서는 바닥 */
 function drawPad(y0) {
     const y = Math.round(y0) + 106;
-    PF.rect(0, y, 216, 60, 0x1a131c, 1);
+    PF.rect(0, y, 216, 400, 0x1a131c, 1);
     PF.rect(0, y, 216, 2, 0x7b6470, 1);
     PF.nine('btng', 66, y - 4, 84, 14, WHITE, 1);
     for (let i = 0; i < 5; i++)
@@ -1668,9 +1672,9 @@ function partOf(uid) { for (const p of R0.ship)
         return p; for (const p of R0.store)
     if (p.uid === uid)
         return p; return undefined; }
-function popPart(uid) { PT['u' + uid] = S.t; }
+function popPart(uid) { PT['u' + uid] = clockT; }
 function popOf(uid) { const t0 = PT['u' + uid]; if (t0 === undefined)
-    return 1; const u = (S.t - t0) / 0.24; return u < 1 ? 1 + 0.4 * Math.sin(u * 3.14159) * (1 - u * 0.4) : 1; }
+    return 1; const u = (clockT - t0) / 0.24; return u < 1 ? 1 + 0.4 * Math.sin(u * 3.14159) * (1 - u * 0.4) : 1; }
 /* 부품 그림 하나. big: 칸 20 도트, 아니면 10 도트 */
 function drawPart(id, star, rot, cx, cy, big, sc, a, c) {
     const n = (big ? 'p_' : 'q_') + id;
@@ -2043,8 +2047,6 @@ function shopTap(id, x, y) {
             sfx('roll', 0.7, 1);
             S.selShop = -1;
             S.t = 0;
-            for (let i = 0; i < 4; i++)
-                PT['s' + i] = S.t + i * 0.05;
         }
         else
             deny('roll', '돈이 모자람');
@@ -2448,7 +2450,7 @@ function drawIgnite() {
     drawShip(LK, Math.round(x), Math.round(y), 0, 0.9, S.spin, j, S.t);
     if (IG.phase > 0) {
         PF.glow(true);
-        PF.sprx('glow', x, y + 118, 0, 2.4, 2.8, 0xff9040, 0.8);
+        PF.sprx('glow', x, y + 118, 0, 2.4, 2.8, LK.curse ? 0x9a5bc0 : LK.volt ? 0x58a8ea : 0xff9040, 0.8);
         PF.glow(false);
     }
     const yy = L.store + Math.floor((H - L.store) * 0.42), t = fmt(Math.round(IG.P)), w = PF.width(t, 3), f = Math.min(1.7, 176 / Math.max(1, w));
@@ -2842,16 +2844,16 @@ function draw() {
 }
 function hintFly() {
     const b = Math.round(Math.sin(clockT * 6) * 2);
-    if (HINTS === 2 && V.t > 0.3 && V.mode === 0) {
+    if (HINTS === 2 && V.t > 0.3 && V.mode === 0 && V.P / V.peak >= 0.4) {
         PF.nine('btn', 38 + b * 2, PF.H * 0.74, 140, 20, WHITE, 1);
         PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.74 + 4, 0, INK, 1, 0.5);
     }
-    if (HINTS === 3 && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) {
+    if ((HINTS === 3 || HINTS === 2) && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) {
         const now = V.P / V.peak < 0.07;
         PF.nine('btn', 64, PF.H - 82 + b, 148, 20, WHITE, 1);
         PF.text(now ? '지금 누르기!' : '힘이 바닥날 때 누르기', 138, PF.H - 78 + b, 0, INK, 1, 0.5);
     }
-    if (HINTS === 3 && V.overT > 0) {
+    if ((HINTS === 3 || HINTS === 2) && V.overT > 0) {
         HINTS = 4;
         saveAll();
     }
@@ -2908,7 +2910,7 @@ function drawIntro() {
 const QUIP = ['천장은 생각보다 두꺼웠다.', '마을에서는 저녁이 식고 있었다.', '위에서 뭔가 떨어졌다. 나였다.', '바닥이 제일 익숙하다.', '드릴은 멀쩡하다. 자존심이 문제다.', '어른들은 그럴 줄 알았다고 했다.'];
 const GQ = ['문이 있다는 건\n누가 잠갔다는 뜻이다.', '이 문도 밖에서 잠겨 있었다.', '자석은 고철을 좋아한다.\n우리 배도 고철이다.', '안쪽에 손톱자국이 있다.', '위에서 잠갔다.\n확실하다.', '빛이 샌다.'];
 function drawHaul() {
-    const H = PF.H, n = H0.lines.length, extra = (H0.unlocked !== '' ? 30 : 0) + (H0.crate.length > 0 ? 4 + H0.crate.length * 14 : 0), h = 50 + n * 15 + extra, y = Math.max(20, Math.floor(H * 0.5 - h / 2) - 10);
+    const H = PF.H, n = H0.lines.length, extra = (H0.unlocked !== '' ? 30 : 0) + (H0.crate.length > 0 ? 4 + H0.crate.length * 14 : 0), h = 50 + n * 15 + extra, y = Math.max(16, Math.floor(H * 0.36 - h / 2));
     PF.nine('pnl', 18, y, 180, h, WHITE, 1);
     const q = V.broke > 0 ? GQ[Math.min(5, R0.gate - 1)].split('\n') : [QUIP[(R0.launches * 7 + RUNS) % QUIP.length]];
     for (let i = 0; i < q.length; i++)
@@ -2931,8 +2933,9 @@ function drawHaul() {
             PF.text('새 부품이 상점에 나옴', 32, yy + 4, 0, SKY, 1, 0);
             PF.text(PARTS[H0.unlocked].name, 184, yy + 16, 1, FCOL[PARTS[H0.unlocked].f], 1, 1);
         }
-        PF.text(R0.over ? '산소가 떨어졌다' : '산소 ' + R0.tries + '통 남음', 108, y + h + 8, 1, R0.over ? RED : CREAM, 1, 0.5);
-        PF.text('눌러서 계속', 108, y + h + 25, 0, DIM, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5);
+        const by = Math.max(y + h + 10, Math.floor(H * 0.80));
+        label(R0.over ? '산소가 떨어졌다' : '산소 ' + R0.tries + '통 남음', 108, by, 1, R0.over ? RED : CREAM, 1, 0.5);
+        label('눌러서 계속', 108, by + 19, 0, 0xd8c4c0, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5);
     }
     drawCoins();
 }

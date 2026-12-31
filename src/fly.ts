@@ -182,7 +182,7 @@ function drawGate(j: number, y: number): void {
 }
 /* 발사장: 배가 서는 바닥 */
 function drawPad(y0: number): void {
-  const y = Math.round(y0) + 106; PF.rect(0, y, 216, 60, 0x1a131c, 1); PF.rect(0, y, 216, 2, 0x7b6470, 1); PF.nine('btng', 66, y - 4, 84, 14, WHITE, 1); for (let i = 0; i < 5; i++) PF.rect(74 + i * 16, y + 1, 8, 3, i % 2 === 0 ? 0xf0b52c : 0x2b2029, 1);
+  const y = Math.round(y0) + 106; PF.rect(0, y, 216, 400, 0x1a131c, 1); PF.rect(0, y, 216, 2, 0x7b6470, 1); PF.nine('btng', 66, y - 4, 84, 14, WHITE, 1); for (let i = 0; i < 5; i++) PF.rect(74 + i * 16, y + 1, 8, 3, i % 2 === 0 ? 0xf0b52c : 0x2b2029, 1);
   for (const x of [22, 190]) { PF.rect(x - 3, y - 92, 6, 92, 0x3a2d3a, 1); PF.rect(x - 3, y - 92, 2, 92, 0x5c4857, 1); PF.sprx('glow', x, y - 92, 0, 0.7, 0.7, 0xffc870, 1); PF.nine('btn', x - 6, y - 98, 12, 12, WHITE, 1); }
 }
 function drawHud(): void {

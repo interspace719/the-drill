@@ -87,9 +87,9 @@ function draw(): void {
 }
 function hintFly(): void {
   const b = Math.round(Math.sin(clockT * 6) * 2);
-  if (HINTS === 2 && V.t > 0.3 && V.mode === 0) { PF.nine('btn', 38 + b * 2, PF.H * 0.74, 140, 20, WHITE, 1); PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
-  if (HINTS === 3 && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) { const now = V.P / V.peak < 0.07; PF.nine('btn', 64, PF.H - 82 + b, 148, 20, WHITE, 1); PF.text(now ? '지금 누르기!' : '힘이 바닥날 때 누르기', 138, PF.H - 78 + b, 0, INK, 1, 0.5); }
-  if (HINTS === 3 && V.overT > 0) { HINTS = 4; saveAll(); }
+  if (HINTS === 2 && V.t > 0.3 && V.mode === 0 && V.P / V.peak >= 0.4) { PF.nine('btn', 38 + b * 2, PF.H * 0.74, 140, 20, WHITE, 1); PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
+  if ((HINTS === 3 || HINTS === 2) && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) { const now = V.P / V.peak < 0.07; PF.nine('btn', 64, PF.H - 82 + b, 148, 20, WHITE, 1); PF.text(now ? '지금 누르기!' : '힘이 바닥날 때 누르기', 138, PF.H - 78 + b, 0, INK, 1, 0.5); }
+  if ((HINTS === 3 || HINTS === 2) && V.overT > 0) { HINTS = 4; saveAll(); }
 }
 function bigBtn(id: string, x: number, y: number, w: number, s: string, st: string): void { const dy = button(id, x, y, w, 30, st, true); PF.text(s, x + w / 2, y + 5 + dy, 2, WHITE, 1, 0.5); }
 function muteBtn(): void { const dy = button('mute', PF.W - 48, 5, 43, 16, 'btng', true); PF.text(MUTED ? '소리 끔' : '소리 켬', PF.W - 26, 8 + dy, 0, MUTED ? DIM : CREAM, 1, 0.5); }
@@ -111,11 +111,11 @@ function drawIntro(): void {
 const QUIP: string[] = ['천장은 생각보다 두꺼웠다.', '마을에서는 저녁이 식고 있었다.', '위에서 뭔가 떨어졌다. 나였다.', '바닥이 제일 익숙하다.', '드릴은 멀쩡하다. 자존심이 문제다.', '어른들은 그럴 줄 알았다고 했다.'];
 const GQ: string[] = ['문이 있다는 건\n누가 잠갔다는 뜻이다.', '이 문도 밖에서 잠겨 있었다.', '자석은 고철을 좋아한다.\n우리 배도 고철이다.', '안쪽에 손톱자국이 있다.', '위에서 잠갔다.\n확실하다.', '빛이 샌다.'];
 function drawHaul(): void {
-  const H = PF.H, n = H0.lines.length, extra = (H0.unlocked !== '' ? 30 : 0) + (H0.crate.length > 0 ? 4 + H0.crate.length * 14 : 0), h = 50 + n * 15 + extra, y = Math.max(20, Math.floor(H * 0.5 - h / 2) - 10); PF.nine('pnl', 18, y, 180, h, WHITE, 1);
+  const H = PF.H, n = H0.lines.length, extra = (H0.unlocked !== '' ? 30 : 0) + (H0.crate.length > 0 ? 4 + H0.crate.length * 14 : 0), h = 50 + n * 15 + extra, y = Math.max(16, Math.floor(H * 0.36 - h / 2)); PF.nine('pnl', 18, y, 180, h, WHITE, 1);
   const q = V.broke > 0 ? GQ[Math.min(5, R0.gate - 1)].split('\n') : [QUIP[(R0.launches * 7 + RUNS) % QUIP.length]]; for (let i = 0; i < q.length; i++) PF.text(q[i], 108, y + 9 + i * 12, 0, V.broke > 0 ? 0xffd9a0 : DIM, 1, 0.5); const y1 = y + 16 + q.length * 12;
   for (let i = 0; i < Math.min(n, H0.n); i++) { const l = H0.lines[i]; PF.text(l.s, 32, y1 + i * 15, 0, CREAM, 1, 0); PF.text(l.v, 184, y1 - 2 + i * 15, 1, l.c, 1, 1); }
   let yy = y1 + n * 15 + 2; if (H0.n >= n) { if (H0.crate.length > 0) { PF.text('상자에서', 32, yy + 2, 0, CREAM, 1, 0); for (let i = 0; i < H0.crate.length; i++) PF.text(PARTS[H0.crate[i]].name, 184, yy + i * 14, 1, FCOL[PARTS[H0.crate[i]].f], 1, 1); yy += 4 + H0.crate.length * 14; } if (H0.unlocked !== '') { PF.text('새 부품이 상점에 나옴', 32, yy + 4, 0, SKY, 1, 0); PF.text(PARTS[H0.unlocked].name, 184, yy + 16, 1, FCOL[PARTS[H0.unlocked].f], 1, 1); }
-    PF.text(R0.over ? '산소가 떨어졌다' : '산소 ' + R0.tries + '통 남음', 108, y + h + 8, 1, R0.over ? RED : CREAM, 1, 0.5); PF.text('눌러서 계속', 108, y + h + 25, 0, DIM, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5); } drawCoins();
+    const by = Math.max(y + h + 10, Math.floor(H * 0.80)); label(R0.over ? '산소가 떨어졌다' : '산소 ' + R0.tries + '통 남음', 108, by, 1, R0.over ? RED : CREAM, 1, 0.5); label('눌러서 계속', 108, by + 19, 0, 0xd8c4c0, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5); } drawCoins();
 }
 function drawLoot(): void {
   const H = PF.H; backdrop(); const y = Math.floor(H * 0.12); PF.text('잔해에서 건진 것', 108, y, 2, CREAM, 1, 0.5); PF.text('하나만 가져가기', 108, y + 22, 0, DIM, 1, 0.5); const ch = Math.min(84, Math.floor((H - y - 90) / 3) - 6);

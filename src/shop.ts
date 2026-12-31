@@ -18,8 +18,8 @@ function button(id: string, x: number, y: number, w: number, h: number, st: stri
   const dn = press === id && on, dy = dn ? 1 : 0, dx = S.shakeId === id && S.shakeT > 0 ? Math.round(Math.sin(S.shakeT * 60) * 2) : 0; HOT.push({ id, x, y, w, h, on }); PF.nine(on ? (dn && st === 'btn' ? 'btnd' : st) : 'btng', x + dx, y + dy, w, h, WHITE, on ? 1 : 0.65); return dy;
 }
 function partOf(uid: number): Part | undefined { for (const p of R0.ship) if (p.uid === uid) return p; for (const p of R0.store) if (p.uid === uid) return p; return undefined; }
-function popPart(uid: number): void { PT['u' + uid] = S.t; }
-function popOf(uid: number): number { const t0 = PT['u' + uid]; if (t0 === undefined) return 1; const u = (S.t - t0) / 0.24; return u < 1 ? 1 + 0.4 * Math.sin(u * 3.14159) * (1 - u * 0.4) : 1; }
+function popPart(uid: number): void { PT['u' + uid] = clockT; }
+function popOf(uid: number): number { const t0 = PT['u' + uid]; if (t0 === undefined) return 1; const u = (clockT - t0) / 0.24; return u < 1 ? 1 + 0.4 * Math.sin(u * 3.14159) * (1 - u * 0.4) : 1; }
 
 /* 부품 그림 하나. big: 칸 20 도트, 아니면 10 도트 */
 function drawPart(id: string, star: number, rot: number, cx: number, cy: number, big: boolean, sc: number, a: number, c: number): void {
@@ -103,7 +103,7 @@ function shopUp(x: number, y: number): void {
 }
 function shopTap(id: string, x: number, y: number): void {
   if (id === 'launch') { if (R0.ship.length === 0) deny('launch', '부품을 하나는 실어야 함'); else startIgnite(); }
-  else if (id === 'roll') { if (reroll(R0)) { sfx('roll', 0.7, 1); S.selShop = -1; S.t = 0; for (let i = 0; i < 4; i++) PT['s' + i] = S.t + i * 0.05; } else deny('roll', '돈이 모자람'); }
+  else if (id === 'roll') { if (reroll(R0)) { sfx('roll', 0.7, 1); S.selShop = -1; S.t = 0; } else deny('roll', '돈이 모자람'); }
   else if (id === 'rot') rotateSel(); else if (id === 'sell') sellSel(S.sel); else if (id === 'buy') buy(S.selShop, -1, 0, 0);
   else if (id === 'cell') { const L = lay(), cx = Math.floor((x - L.gx) / CELL), cy = Math.floor((y - L.gy) / CELL); if (buyCell(R0, cx, cy)) { S.cellX = cx; S.cellY = cy; S.cellT = 0; sfx('weld', 0.7, 1); burst(L.gx + cx * CELL + 10, L.gy + cy * CELL + 10, 18, 130, 0xffc860); afterChange(); } else deny('cell', '돈이 모자람'); }
 }
@@ -212,7 +212,7 @@ function stepIgnite(rdt: number): void {
 }
 function drawIgnite(): void {
   drawShop(); const L = lay(), x = L.rx + (IG.phase > 0 ? rnd(-1.5, 1.5) : 0), y = 20 + (L.gy - 24) - IG.y, H = PF.H, j = IG.phase === 0 ? Math.min(0.5, IG.i * 0.05) : IG.phase === 1 ? 0.6 + IG.t : 1.7;
-  drawShip(LK, Math.round(x), Math.round(y), 0, 0.9, S.spin, j, S.t); if (IG.phase > 0) { PF.glow(true); PF.sprx('glow', x, y + 118, 0, 2.4, 2.8, 0xff9040, 0.8); PF.glow(false); }
+  drawShip(LK, Math.round(x), Math.round(y), 0, 0.9, S.spin, j, S.t); if (IG.phase > 0) { PF.glow(true); PF.sprx('glow', x, y + 118, 0, 2.4, 2.8, LK.curse ? 0x9a5bc0 : LK.volt ? 0x58a8ea : 0xff9040, 0.8); PF.glow(false); }
   const yy = L.store + Math.floor((H - L.store) * 0.42), t = fmt(Math.round(IG.P)), w = PF.width(t, 3), f = Math.min(1.7, 176 / Math.max(1, w)); PF.nine('pnl', 8, yy - 52, 200, 104, WHITE, 1);
   PF.text(IG.mul > 1 ? '힘 ' + fmt(IG.add) + '  ×' + fmtMul(IG.mul) : '힘', 108, yy - 42, 1, DIM, 1, 0.5); PF.textx(t, 108, yy + 4, 3, f * IG.big, IG.big > 1.1 ? (IG.big - 1) * 0.08 * (IG.i % 2 === 0 ? 1 : -1) : 0, IG.P >= NEED ? GOLD : CREAM, 1); PF.nine('slot', 24, yy + 34, 168, 10, WHITE, 1); PF.rect(27, yy + 37, Math.max(1, Math.round(162 * clamp(IG.P / Math.max(1, NEED), 0, 1))), 4, IG.P >= NEED ? GOLD : 0xf0802a, 1);
   drawUiSparks(); drawPops();
