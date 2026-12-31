@@ -13,7 +13,7 @@ pre = '#ifdef GL_ES\nprecision highp float;\n#endif\n'
 open(O + '/shaders.lua', 'w', encoding='utf8').write('return {\n' + ''.join(f'{k} = [==[{pre}{v}]==],\n' for k, v in (('mask', mask), ('ground', ground), ('compose', comp), ('final', final))) + '}\n')
 for f in ('anch', 'core', 'fx', 'ship', 'fly', 'shop', 'lualib_bundle'): shutil.copy(f'{R}/build/love/{f}.lua', O)
 shutil.copy(R + '/build/love/main.lua', O + '/main_game.lua')
-for f in ('love/main.lua', 'love/conf.lua', 'love/test.lua', 'dist/atlas.lua', 'dist/atlas.png', 'dist/ground.png'): shutil.copy(R + '/' + f, O)
+for f in ('love/main.lua', 'love/conf.lua', 'love/test.lua', 'love/icon.png', 'dist/atlas.lua', 'dist/atlas.png', 'dist/ground.png'): shutil.copy(R + '/' + f, O)
 for f in os.listdir(R + '/audio/wav'): shutil.copy(R + '/audio/wav/' + f, O + '/wav')
 with zipfile.ZipFile(R + '/dist/TheDRILL.love', 'w', zipfile.ZIP_DEFLATED) as z:
     for d, _, fs in os.walk(O):

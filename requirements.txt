@@ -4,3 +4,4 @@ scipy
 fonttools
 brotli
 playwright
+pefile
