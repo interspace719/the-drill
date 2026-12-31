@@ -17,8 +17,19 @@ def crop(im, keep=None):
 
 
 # ------------------------------------------------------------ the ship, cut into layers around one centre (48, 60)
+class ZS(Z):
+    """같은 모양을 처음부터 k 배로 그린다. 다 그린 그림을 줄이면 도트가 뭉개지기 때문"""
+    k = .6
+    def ell(s, cx, cy, rx, ry, ramp, z=0, rot=0, gain=1., bias=0., rz=None): k = s.k; super().ell(cx * k, cy * k, max(.75, rx * k), max(.75, ry * k), ramp, z * k, rot, gain, bias, None if rz is None else rz * k)
+    def turn(s, cx, y0, y1, prof, ramp, z=0, tex=None): k = s.k; super().turn(cx * k, y0 * k, y1 * k, lambda t: prof(t) * k, ramp, z * k, tex)
+
+
 def layer(fn, name, w=96, h=128):
     q = Z(w, h); fn(q); im = q.img(); im, b = crop(im); SPR[name] = im; ANCH[name] = (b[0] - 48, b[1] - 60)
+    q = ZS(58, 77); fn(q); im = q.img(); SMALL[name] = im.copy(); im, b = crop(im); SPR['s_' + name] = im; ANCH['s_' + name] = (b[0] - 28.8, b[1] - 36)
+
+
+SMALL = {}
 
 
 ANCH = {}; K = KEYS.index; cx = 48
@@ -78,6 +89,13 @@ for f in range(2):
     q = Z(30, 30)
     for i in range(10): a = i * math.tau / 10 + f * math.tau / 20; q.ell(15 + math.cos(a) * 11, 15 + math.sin(a) * 11, 3.4, 2, 'steel', -9, rot=a + .7)
     q.ell(15, 15, 11, 11, 'steel', -8, rz=2.5); q.ell(15, 15, 3.4, 3.4, 'iron', -5); SPR[f'saw{f}'] = q.img()
+    q = ZS(18, 18)
+    for i in range(8): a = i * math.tau / 8 + f * math.tau / 16; q.ell(15 + math.cos(a) * 11, 15 + math.sin(a) * 11, 3.8, 2.6, 'steel', -9, rot=a + .7)
+    q.ell(15, 15, 11, 11, 'steel', -8, rz=2.5); q.ell(15, 15, 3.8, 3.8, 'iron', -5); SPR[f's_saw{f}'] = q.img()
+# 배 둘레의 밝은 테. 어느 지층에서든 배가 먼저 눈에 들어오게 한다
+m = np.zeros((77 + 6, 58 + 6), bool)
+for n in ['bodyA'] + [f'tipA{i}' for i in range(6)]: m[3:-3, 3:-3] |= np.asarray(SMALL[n])[..., 3] > 0
+o = nd.binary_dilation(m, iterations=2) & ~nd.binary_dilation(m, iterations=1); o[69:] = False; e = np.zeros((*m.shape, 4), np.uint8); e[nd.binary_dilation(m, iterations=1)] = (18, 13, 22, 255); e[o] = (255, 226, 158, 255); im, b = crop(Image.fromarray(e, 'RGBA')); SPR['s_edge'] = im; ANCH['s_edge'] = (b[0] - 3 - 28.8, b[1] - 3 - 36)
 for nm, core in (('A', 'ember'), ('E', 'blue'), ('C', 'vio')):
     for fr in range(3):
         a = np.zeros((48, 28, 4), np.uint8); Y, X = np.mgrid[0:48, 0:28] + .5
@@ -97,7 +115,7 @@ for n in list(SPR):
 
 # ------------------------------------------------------------ stones and what is buried
 for k, c in enumerate(('#2a1713 #4a2d22 #6f4a38 #957058 #bb967a #dcc0a2', '#171f1a #2a3a2f #465c47 #6b8262 #96a884 #c6d0ae', '#1c1e2c #33384c #535b75 #7d879e #a8b2c2 #d8dfe2', '#4a3324 #75573c #a5825a #d0b080 #ecd6a4 #fff5d2', '#1c1014 #35202a #5a3a42 #85605e #b18a7c #dcbca2', '#26272d #44464e #6a6c74 #93959b #bbbdc0 #e4e5e2')): ramp(f'st{k}', c)
-ramp('hard', '#0f1424 #1f2c4c #37507c #5c80ac #94b8d2 #e2f2f4')
+ramp('hard', '#10131f #20293e #36455f #54697f #7f97a8 #b9cdd4')
 for k in range(6):
     for s, r in enumerate((10, 16, 24)):
         for v in range(3): q = Z(66, 66); stone(q, 33, 33, r * 1.10, f'st{k}', 100 * k + 10 * s + v + 3, bias=.03); SPR[f'st{k}{s}{v}'] = crop(q.img())[0]
@@ -193,6 +211,12 @@ def pill(name, w, h, r, fill, rim='#120d16', hi=None, lo=None, line=None):
 
 pill('pnl', 24, 24, 7, '#241b26', line='#4a3a48'); pill('pnl2', 24, 24, 7, '#31252f', line='#5c4857'); pill('btn', 24, 24, 7, '#f0b52c', hi='#ffe58a', lo='#b06f16'); pill('btnd', 24, 24, 7, '#d69a24', hi='#f0c65a', lo='#d69a24'); pill('btnr', 24, 24, 8, '#c8402c', hi='#f59a72', lo='#7c1d22'); pill('btng', 24, 24, 7, '#473746', hi='#75606f', lo='#2b2029'); pill('slot', 24, 24, 5, '#171119', line='#3a2d3a'); pill('cell', 20, 20, 4, '#3a2f3d', rim='#241b26', hi='#544758'); pill('ghost', 20, 20, 4, '#ffffff', rim='#ffffff')
 for i, c in enumerate(('#6b5a68', '#3f8fd6', '#f0b52c')): pill(f'card{i}', 24, 24, 7, '#1d151f', line=c)
+for nm, on in (('try1', 1), ('try0', 0)):       # 남은 발진: 작은 드릴선
+    im = np.zeros((14, 9, 4), np.uint8); pat = ('....k....', '...ksk...', '...krk...', '..kssrk..', '..krrsk..', '.kssrrsk.', '.kkkkkkk.', '.kyyyydk.', '.kygwydk.', '.kyyyydk.', '..kkkkk..', '...kok...', '...kok...', '....k....'); col = dict(k='#120d16', s='#c0c9cd', r='#bf6130', y='#f2cd63', d='#b57a25', g='#54c4b3', w='#f4fff0', o='#f0802a')
+    for y, rw in enumerate(pat):
+        for x, ch in enumerate(rw):
+            if ch in col: im[y, x] = (*(hx(col[ch]).astype(int) if on or ch == 'k' else (52, 42, 54)), 255)
+    SPR[nm] = Image.fromarray(im, 'RGBA')
 a = np.zeros((20, 20, 4), np.uint8)
 for i in range(20):
     for j in range(20):
@@ -231,21 +255,22 @@ def grad(e, s):
 
 
 def slabs(seed, nx, ny, warp, edge, gap, amt):
-    i, e, p, r = vor(nx, ny, seed, warp); dy = (Y - p[i, 1] + GH / 2) % GH - GH / 2; t = .46 + (r[i, 1] - .5) * .18 + ((X - p[i, 0]) * np.cos(r[i, 0] * 6.28) + dy * np.sin(r[i, 0] * 6.28)) * amt; g = grad(e, .9); t = np.where(e < edge, t + np.where(g > .1, .22, -.15), t); return np.where(e < gap, 0, t)
+    i, e, p, r = vor(nx, ny, seed, warp); dy = (Y - p[i, 1] + GH / 2) % GH - GH / 2; t = .46 + (r[i, 1] - .5) * .18 + ((X - p[i, 0]) * np.cos(r[i, 0] * 6.28) + dy * np.sin(r[i, 0] * 6.28)) * amt; g = grad(e, .9); t = np.where(e < edge, t + np.where(g > .1, .16, -.12), t); return np.where(e < gap, 0, t)
 
 
 BR = ('#160c0e #20120f #2c1a14 #38221a #462c20', '#0b110e #121b15 #1a271d #233327 #2d4031', '#0d0b12 #15131c #1d1b27 #272634 #333343', '#24150f #332016 #442c1e #563a26 #694a30', '#120709 #1c0c0c #2a120f #3a1a13 #4c2418', '#101014 #18181d #212127 #2b2b32 #37373f')
-SOIL = ('#2a1713 #3d221a #523022 #6a402c #86543a #a56f4c #c99567', '#131a16 #1e2b22 #2b3d2e #3b523a #50694a #6d8a5e #9cb780', '#15131c #262633 #3b3d4e #55596d #757b8e #9aa2b0 #c5cccf', '#5b3a22 #7d5430 #a1733f #c39452 #ddb46a #f0d18b #fbe8b4', '#170d12 #24141a #351e22 #4a2b2a #633a32 #85523f #ad7652', '#1b1b20 #2e2f36 #45474f #5f616a #7c7e86 #9d9fa4 #c6c7c6')
+SOIL = ('#2a1713 #3d221a #523022 #6a402c #86543a #a56f4c #c99567', '#131a16 #1e2b22 #2b3d2e #3b523a #50694a #6d8a5e #9cb780', '#1b1a24 #22222d #292a37 #303241 #383b4b #424657 #4e5365', '#3b2a22 #443127 #4d382c #564032 #604838 #6b513f #775b47', '#170d12 #24141a #351e22 #4a2b2a #633a32 #85523f #ad7652', '#212227 #28292e #2f3036 #37383f #404148 #4a4b52 #56575e')
 g = np.random.default_rng(9).random((GH, GW)); dune = np.sin((Y + 20 * pn(70, 5, 3) + 7 * np.sin(X / 21)) * math.tau * 21 / GH)
-GROUND['s0'] = cut(earth(3), SOIL[0]); GROUND['s1'] = cut(earth(17, 8), SOIL[1]); GROUND['s2'] = cut(slabs(3, 6, 6, 26, 7, 2.2, .0065), SOIL[2]); GROUND['s3'] = cut(.52 + .10 * dune + .20 * (g - .5) + .14 * (pn(40, 8, 5) - .5), SOIL[3]); GROUND['s4'] = cut(earth(11), SOIL[4]); GROUND['s5'] = cut(slabs(21, 5, 5, 10, 6, 1.8, .003) + .05 * (g - .5), SOIL[5])
-GROUND['c2'] = cut(slabs(8, 15, 17, 9, 6, 3.4, .017), SOIL[2]); GROUND['c5'] = cut(slabs(28, 14, 16, 7, 6, 3.4, .015), SOIL[5]); GROUND['c3'] = cut(.66 + .30 * (g - .5), SOIL[3])
+GROUND['s0'] = cut(earth(3), SOIL[0]); GROUND['s1'] = cut(earth(17, 8), SOIL[1]); GROUND['s2'] = cut(slabs(3, 6, 6, 26, 7, 2.2, .0065), SOIL[2]); GROUND['s3'] = cut(.48 + .10 * dune + .07 * (g - .5) + .22 * (pn(40, 8, 5) - .5), SOIL[3]); GROUND['s4'] = cut(earth(11), SOIL[4]); GROUND['s5'] = cut(slabs(21, 5, 5, 10, 6, 1.8, .003) + .05 * (g - .5), SOIL[5])
+GROUND['c2'] = cut(slabs(8, 11, 13, 9, 5, 2.2, .012), SOIL[2]); GROUND['c5'] = cut(slabs(28, 11, 12, 7, 5, 2.2, .011), SOIL[5]); GROUND['c3'] = cut(.72 + .16 * (g - .5), SOIL[3])
 # fungus in the swamp, steel rods in the concrete
 a = np.array(GROUND['s1']); rr = np.random.default_rng(2)
 q = Z(GW, GH)
 for _ in range(9): x, y = rr.uniform(10, 206), rr.uniform(12, 240); [q.ell(x + i * 5 - 5, y + (i % 2) * 3, 4.2 - i * .7, 3 - i * .4, 'glass', 1, bias=.05) for i in range(3)]
 GROUND['s1'].alpha_composite(q.img())
 q = Z(GW, GH)
-for y in (40, 104, 168, 232): bar(q, 0, GW, y, y + 5, 'rust')
+ramp('rod', '#231a1c #35241f #4a3026 #5e3c2c #724a35 #845a42')
+for y in (40, 168): bar(q, 0, GW, y, y + 5, 'rod')
 b = np.array(q.img()); m = pn(30, 8, 77) < .50; b[m] = 0; GROUND['s5'].alpha_composite(Image.fromarray(b))
 for k in range(6): GROUND[f'b{k}'] = cut(np.clip(.50 + .55 * (pn(22, 20, 60 + k) - .5) + (.10 * (g - .5) if k == 3 else 0), 0, .99), BR[k])
 if __name__ == '__main__':

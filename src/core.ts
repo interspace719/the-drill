@@ -7,7 +7,7 @@ const FKEYS: string[] = ['F', 'E', 'G', 'C', 'M'];
 const FAM: { [k: string]: Fam } = {
   F: { name: '불', text: ['더하기 2배', '더하기 4배'] },
   E: { name: '전기', text: ['마지막에 ×1.5', '마지막에 ×4'] },
-  G: { name: '톱니', text: ['힘을 20% 덜 씀', '힘을 45% 덜 씀'] },
+  G: { name: '톱니', text: ['연료를 20% 덜 씀', '연료를 45% 덜 씀'] },
   C: { name: '저주', text: ['과부하 2배', '과부하 5배'] },
   M: { name: '금', text: ['캔 돈 1.5배', '캔 돈 2배, 100원마다 ×1.1'] }
 };
@@ -17,10 +17,10 @@ const SYN_AT: number[] = [3, 6];
    w,h: 칸 크기. v,u: 별 1,2,3일 때 값. r: 희귀도 1~3 */
 interface PartDef { f: string; r: number; w: number; h: number; name: string; v: number[]; u: number[]; d: (v: number, u: number) => string; }
 const PARTS: { [k: string]: PartDef } = {
-  boiler: { f: 'F', r: 1, w: 2, h: 2, name: '보일러', v: [45, 120, 340], u: [15, 40, 115], d: (v, u) => `힘 +${v}. 맞닿은 불 부품마다 +${u}` },
-  tank: { f: 'F', r: 1, w: 1, h: 2, name: '연료통', v: [18, 48, 135], u: [10, 27, 75], d: (v, u) => `힘 +${v}. 맞닿은 부품마다 +${u}` },
-  flame: { f: 'F', r: 2, w: 1, h: 1, name: '화염 노즐', v: [15, 40, 110], u: [12, 20, 32], d: (v, u) => `힘 +${v}. 흙과 바위를 ${u}% 쉽게 뚫음` },
-  powder: { f: 'F', r: 2, w: 2, h: 1, name: '폭약고', v: [40, 105, 300], u: [25, 42, 62], d: (v, u) => `힘 +${v}. 문을 ${u}% 쉽게 부숨` },
+  boiler: { f: 'F', r: 1, w: 2, h: 2, name: '보일러', v: [45, 120, 340], u: [15, 40, 115], d: (v, u) => `연료 +${v}. 맞닿은 불 부품마다 +${u}` },
+  tank: { f: 'F', r: 1, w: 1, h: 2, name: '연료통', v: [18, 48, 135], u: [10, 27, 75], d: (v, u) => `연료 +${v}. 맞닿은 부품마다 +${u}` },
+  flame: { f: 'F', r: 2, w: 1, h: 1, name: '화염 노즐', v: [15, 40, 110], u: [12, 20, 32], d: (v, u) => `연료 +${v}. 흙과 바위를 ${u}% 쉽게 뚫음` },
+  powder: { f: 'F', r: 2, w: 2, h: 1, name: '폭약고', v: [40, 105, 300], u: [25, 42, 62], d: (v, u) => `연료 +${v}. 문을 ${u}% 쉽게 부숨` },
   furnace: { f: 'F', r: 3, w: 2, h: 2, name: '용광로', v: [2, 3, 5], u: [0, 0, 0], d: (v) => `맞닿은 부품의 더하기를 ${v}배로` },
 
   cell: { f: 'E', r: 1, w: 1, h: 1, name: '축전기', v: [1.25, 1.5, 2.1], u: [0, 0, 0], d: (v) => `배수 ×${v}` },
@@ -29,22 +29,22 @@ const PARTS: { [k: string]: PartDef } = {
   magnet: { f: 'E', r: 2, w: 2, h: 1, name: '전자석', v: [3, 5, 8], u: [0, 0, 0], d: (v) => `배수 ×1.15. 둘레 ${v}칸 광석을 끌어옴` },
   amp: { f: 'E', r: 3, w: 1, h: 1, name: '증폭기', v: [1.6, 2.2, 3.5], u: [0, 0, 0], d: (v) => `맞닿은 부품의 배수를 ${v}배로` },
 
-  gear: { f: 'G', r: 1, w: 1, h: 1, name: '톱니바퀴', v: [14, 38, 105], u: [16, 44, 125], d: (v, u) => `힘 +${v}. 맞닿은 톱니 부품마다 +${u}` },
+  gear: { f: 'G', r: 1, w: 1, h: 1, name: '톱니바퀴', v: [14, 38, 105], u: [16, 44, 125], d: (v, u) => `연료 +${v}. 맞닿은 톱니 부품마다 +${u}` },
   chain: { f: 'G', r: 1, w: 1, h: 2, name: '사슬', v: [0.15, 0.3, 0.6], u: [0, 0, 0], d: (v) => `발진할 때마다 배수가 ${v}씩 영원히 자람` },
   shaft: { f: 'G', r: 2, w: 3, h: 1, name: '굴대', v: [0.25, 0.45, 0.9], u: [0, 0, 0], d: (v) => `맞닿은 톱니 부품마다 배수 +${v}` },
-  saw: { f: 'G', r: 2, w: 1, h: 2, name: '옆 톱날', v: [30, 80, 230], u: [1, 2, 3], d: (v, u) => `힘 +${v}. 양옆 ${u}칸을 공짜로 부숨` },
+  saw: { f: 'G', r: 2, w: 1, h: 2, name: '옆 톱날', v: [30, 80, 230], u: [1, 2, 3], d: (v, u) => `연료 +${v}. 양옆 ${u}칸을 공짜로 부숨` },
   spring: { f: 'G', r: 3, w: 2, h: 2, name: '태엽', v: [1, 2, 3], u: [0, 0, 0], d: (v) => `맞닿은 부품이 ${v}번 더 작동` },
 
   heart: { f: 'C', r: 1, w: 1, h: 1, name: '금 간 심장', v: [1.6, 2.1, 3.2], u: [0, 0, 0], d: (v) => `배수 ×${v}. 발진할 때마다 0.15씩 약해짐` },
   shell: { f: 'C', r: 1, w: 1, h: 1, name: '빈 껍데기', v: [0.2, 0.35, 0.65], u: [0, 0, 0], d: (v) => `맞닿은 빈칸마다 배수 +${v}` },
-  leech: { f: 'C', r: 2, w: 1, h: 2, name: '거머리', v: [5, 9, 16], u: [0, 0, 0], d: (v) => `괴물을 갈 때마다 힘 ${v}% 회복` },
+  leech: { f: 'C', r: 2, w: 1, h: 2, name: '거머리', v: [5, 9, 16], u: [0, 0, 0], d: (v) => `괴물을 갈 때마다 연료 ${v}% 회복` },
   rage: { f: 'C', r: 2, w: 2, h: 2, name: '폭주 기관', v: [2.3, 3.4, 5.5], u: [0, 0, 0], d: (v) => `배수 ×${v}. 대신 좌우 조종이 뒤집힘` },
   wisp: { f: 'C', r: 3, w: 1, h: 1, name: '도깨비불', v: [4, 6, 10], u: [0, 0, 0], d: (v) => `발진할 때마다 ×1에서 ×${v} 사이` },
 
-  piggy: { f: 'M', r: 1, w: 1, h: 1, name: '저금통', v: [3, 8, 23], u: [0, 0, 0], d: (v) => `가진 돈 10원마다 힘 +${v}` },
-  finder: { f: 'M', r: 1, w: 1, h: 2, name: '광맥 탐지기', v: [20, 55, 150], u: [80, 150, 280], d: (v, u) => `힘 +${v}. 광석이 ${u}% 더 나옴` },
-  plate: { f: 'M', r: 2, w: 2, h: 1, name: '도금 판', v: [4, 7, 13], u: [0, 0, 0], d: (v) => `광석을 캘 때마다 힘 ${v}% 회복` },
-  safe: { f: 'M', r: 2, w: 2, h: 2, name: '금고', v: [40, 90, 200], u: [25, 70, 190], d: (v, u) => `힘 +${u}. 발진마다 ${v}원을 더 벎` },
+  piggy: { f: 'M', r: 1, w: 1, h: 1, name: '저금통', v: [3, 8, 23], u: [0, 0, 0], d: (v) => `가진 돈 10원마다 연료 +${v}` },
+  finder: { f: 'M', r: 1, w: 1, h: 2, name: '광맥 탐지기', v: [20, 55, 150], u: [80, 150, 280], d: (v, u) => `연료 +${v}. 광석이 ${u}% 더 나옴` },
+  plate: { f: 'M', r: 2, w: 2, h: 1, name: '도금 판', v: [4, 7, 13], u: [0, 0, 0], d: (v) => `광석을 캘 때마다 연료 ${v}% 회복` },
+  safe: { f: 'M', r: 2, w: 2, h: 2, name: '금고', v: [40, 90, 200], u: [25, 70, 190], d: (v, u) => `연료 +${u}. 발진마다 ${v}원을 더 벎` },
   engine: { f: 'M', r: 3, w: 3, h: 1, name: '황금 엔진', v: [0.14, 0.26, 0.5], u: [0, 0, 0], d: (v) => `가진 돈 100원마다 배수 +${v}` }
 };
 const PKEYS: string[] = ['boiler', 'tank', 'flame', 'powder', 'furnace', 'cell', 'coil', 'rod', 'magnet', 'amp', 'gear', 'chain', 'shaft', 'saw', 'spring', 'heart', 'shell', 'leech', 'rage', 'wisp', 'piggy', 'finder', 'plate', 'safe', 'engine'];
@@ -65,7 +65,7 @@ const RELICS: { [k: string]: { name: string; d: string } } = {
   bridge: { name: '배전반', d: '실은 계열마다 시너지 수 +1' },
   bank: { name: '장부', d: '바로 200원. 이자 한도 두 배' },
   seal: { name: '붉은 인장', d: '맨 윗줄 부품이 한 번 더 작동' },
-  start: { name: '묵직한 시동', d: '기본 힘 40이 200으로' },
+  start: { name: '묵직한 시동', d: '기본 연료 40이 200으로' },
   mixed: { name: '잡동사니 상자', d: '실은 계열 하나마다 ×1.2' },
   scrap: { name: '고철상 친구', d: '부품을 산 값 그대로 팜' }
 };
@@ -83,7 +83,7 @@ const GATES: Gate[] = [
   { name: '턱뼈 문', trait: 'top', text: '맨 윗줄 부품을 물어 절반만 작동' }, { name: '쇳물 문', trait: 'half', text: '더하기가 절반' }, { name: '천장', trait: 'two', text: '발진 기회가 2번뿐' }
 ];
 /* 지층마다 흙 한 칸의 단단함. 자동 플레이로 맞춘 값 */
-const TUNE = { h: [0.9, 4.8, 42, 600, 29000, 2000000], past: 9, gate: 130 };
+const TUNE = { h: [0.95, 5.1, 45, 650, 32000, 2200000], past: 9, gate: 130 };
 const TRIES = 3;
 const GW = 5, GH = 7;   // 배의 최대 칸
 
@@ -266,7 +266,7 @@ function overdrive(P: number, peak: number, over: number): Over {
 /* ---------- 지형 ----------
    땅은 매끈한 곡선으로 파인다. 바위와 광석은 칸이 아니라 모양이 제각각인 덩어리. 단위는 도트(px), 위가 + */
 const O_ROCK = 1, O_HARD = 2, O_ORE = 3, O_GEM = 4, O_CRATE = 5, O_BOMB = 6, O_MON = 7;
-const WORLD_W = 216, ROW = 12, DRILL_R = 24, GATE_H = 60;
+const WORLD_W = 216, ROW = 12, DRILL_R = 15, GATE_H = 60;
 const STONE_R: number[] = [10, 16, 24];
 /* 괴물: 몸집, 갈 때 드는 힘(흙 몇 칸어치), 떨구는 돈 */
 interface MonDef { id: string; r: number; cost: number; money: number; }
@@ -277,11 +277,18 @@ const MONS: MonDef[] = [
 const MON_AT: number[][] = [[0, 0, 0, 1], [0, 2, 2, 1], [1, 3, 3, 0], [3, 3, 4, 0], [3, 4, 2, 3], [3, 4, 4, 1]];
 interface Obj { t: number; x: number; y: number; r: number; v: number; m: number; alive: boolean; ph: number; dir: number; }
 interface Cave { x: number; y: number; rx: number; ry: number; }
-interface Layer { k: number; len: number; objs: Obj[]; caves: Cave[]; h: number; }
+interface Layer { k: number; len: number; objs: Obj[]; caves: Cave[]; h: number; safe: number[]; rich: number[]; }
 
-function placeObj(L: Layer, r: Rng, t: number, rad: number, v: number, m: number, gap: number, y0: number): Obj | undefined {
-  for (let q = 0; q < 12; q++) {
-    const x = 6 + r.f() * (WORLD_W - 12), y = y0 + r.f() * (L.len - y0 - 34); let ok = true;
+/* 갈림길. 220 도트마다 한쪽은 빈 길(safe), 반대쪽은 광석과 바위가 몰린 길(rich)이 된다 */
+const SEG = 220;
+function laneAt(a: number[], y: number): number { const u = clampN(y / SEG - 0.5, 0, a.length - 1), i = Math.min(a.length - 2, Math.floor(u)), f = clampN((u - i - 0.2) / 0.6, 0, 1), s = f * f * (3 - 2 * f); return a[i] * (1 - s) + a[i + 1] * s; }
+function clampN(v: number, a: number, b: number): number { return v < a ? a : v > b ? b : v; }
+/* lane 0: 어디든, 1: 빈 길을 막지 않게, 2: 몰린 길 안쪽 */
+function placeObj(L: Layer, r: Rng, t: number, rad: number, v: number, m: number, gap: number, y0: number, lane: number): Obj | undefined {
+  for (let q = 0; q < 14; q++) {
+    let x = 6 + r.f() * (WORLD_W - 12); const y = y0 + r.f() * (L.len - y0 - 34); let ok = true;
+    if (lane === 2) x = clampN(laneAt(L.rich, y) + (r.f() - 0.5) * 30, 18, WORLD_W - 18);
+    if (lane === 1) { const d = Math.abs(x - laneAt(L.safe, y)); if (d < rad * 0.85 + 21) continue; if (Math.abs(x - laneAt(L.rich, y)) > 46 && r.f() < 0.45) continue; }
     for (const o of L.objs) { const dx = o.x - x, dy = o.y - y, d = o.r + rad + gap; if (dx * dx + dy * dy < d * d) { ok = false; break; } }
     if (ok) { const o: Obj = { t, x, y, r: rad, v, m, alive: true, ph: r.f(), dir: r.f() < 0.5 ? -1 : 1 }; L.objs.push(o); return o; }
   }
@@ -289,16 +296,18 @@ function placeObj(L: Layer, r: Rng, t: number, rad: number, v: number, m: number
 }
 /* 한 지층. y=0 이 맨 아래. old: 이미 문을 부순 지층이면 광석이 덜 나온다 */
 function makeLayer(k: number, seed: number, ore: number, old: boolean): Layer {
-  const r = new Rng(seed), len = stratumOf(k).rows * ROW, z = Math.min(k, 6), L: Layer = { k, len, objs: [], caves: [], h: hardOf(k) };
-  if (!old) { const c = 1 + Math.floor(len / 900); for (let i = 0; i < c; i++) placeObj(L, r, O_CRATE, 13, 0, 0, 8, 140 + i * 300); }
+  const r = new Rng(seed), len = stratumOf(k).rows * ROW, z = Math.min(k, 6), L: Layer = { k, len, objs: [], caves: [], h: hardOf(k), safe: [], rich: [] };
+  let sx = 50 + r.f() * 116;
+  for (let i = 0; i <= Math.ceil(len / SEG) + 1; i++) { L.safe.push(sx); L.rich.push(clampN(sx < 108 ? sx + 74 + r.f() * 34 : sx - 74 - r.f() * 34, 28, 188)); const d = 46 + r.f() * 62; const e = r.f() < 0.5 ? -d : d; sx = sx + e >= 36 && sx + e <= 180 ? sx + e : sx - e >= 36 && sx - e <= 180 ? sx - e : clampN(sx + e, 36, 180); }
+  if (!old) { const c = 1 + Math.floor(len / 900); for (let i = 0; i < c; i++) placeObj(L, r, O_CRATE, 13, 0, 0, 8, 140 + i * 300, 2); }
   const mons = MON_AT[k % 6], nm = Math.round(len / 118 * (1 + z * 0.04));
-  for (let i = 0; i < nm; i++) { const id = mons[r.i(mons.length)], o = placeObj(L, r, O_MON, MONS[id].r, 0, id, 10, 110); if (o !== undefined) { if (id === 4) o.x = o.dir < 0 ? WORLD_W - 26 : 26; L.caves.push({ x: o.x, y: o.y, rx: MONS[id].r + 12, ry: MONS[id].r * 0.8 + 6 }); } }
-  const nr = Math.round(len / 33);
-  for (let i = 0; i < nr; i++) { const q = r.f(), s = q < 0.42 ? 0 : q < 0.8 ? 1 : 2, hard = r.f() < 0.16 + z * 0.02; placeObj(L, r, hard ? O_HARD : O_ROCK, STONE_R[s], r.i(3), 0, 4, 60); }
-  for (let i = 0; i < Math.floor(len / 260); i++) placeObj(L, r, O_BOMB, 9, 0, 0, 5, 90);
-  const veins = Math.round(len / 130 * ore * (old ? 0.3 : 1));
+  for (let i = 0; i < nm; i++) { const id = mons[r.i(mons.length)], o = placeObj(L, r, O_MON, MONS[id].r, 0, id, 24, 110, 1); if (o !== undefined) { if (id === 4) o.x = o.dir < 0 ? WORLD_W - 26 : 26; L.caves.push({ x: o.x, y: o.y, rx: MONS[id].r + 12, ry: MONS[id].r * 0.8 + 6 }); } }
+  const nr = Math.round(len / 37);
+  for (let i = 0; i < nr; i++) { const q = r.f(), s = q < 0.42 ? 0 : q < 0.8 ? 1 : 2, hard = r.f() < 0.16 + z * 0.02; placeObj(L, r, hard ? O_HARD : O_ROCK, STONE_R[s], r.i(3), 0, 4, 60, 1); }
+  for (let i = 0; i < Math.floor(len / 260); i++) placeObj(L, r, O_BOMB, 9, 0, 0, 5, 90, 1);
+  const veins = Math.round(len / 100 * ore * (old ? 0.3 : 1));
   for (let i = 0; i < veins; i++) {
-    let x = 14 + r.f() * (WORLD_W - 28), y = 50 + r.f() * (len - 100), a = r.f() * 6.28; const gem = r.f() < 0.10 + z * 0.02, n = 3 + r.i(4);
+    const good = r.f() < 0.80, y0 = 50 + r.f() * (len - 100); let y = y0, x = clampN((good ? laneAt(L.rich, y0) : laneAt(L.safe, y0)) + (r.f() - 0.5) * (good ? 44 : 24), 14, WORLD_W - 14), a = r.f() * 6.28; const gem = good && r.f() < 0.20 + z * 0.03, n = good ? 4 + r.i(4) : 2 + r.i(2);
     for (let j = 0; j < n; j++) {
       let ok = x > 6 && x < WORLD_W - 6 && y > 20 && y < len - 30; if (ok) for (const o of L.objs) { const dx = o.x - x, dy = o.y - y, d = o.r + 6; if (dx * dx + dy * dy < d * d) { ok = false; break; } }
       if (ok) L.objs.push({ t: gem ? O_GEM : O_ORE, x, y, r: 7, v: r.i(3), m: 0, alive: true, ph: r.f(), dir: 1 });

@@ -132,10 +132,10 @@ function drawParts(L: Lay, lit: { [k: string]: number }): void {
 function frame(x: number, y: number, w: number, h: number, c: number): void { PF.rect(x + 2, y, w - 4, 1, c, 1); PF.rect(x + 2, y + h - 1, w - 4, 1, c, 1); PF.rect(x, y + 2, 1, h - 4, c, 1); PF.rect(x + w - 1, y + 2, 1, h - 4, c, 1); PF.rect(x + 1, y + 1, 1, 1, c, 1); PF.rect(x + w - 2, y + 1, 1, 1, c, 1); PF.rect(x + 1, y + h - 2, 1, 1, c, 1); PF.rect(x + w - 2, y + h - 2, 1, 1, c, 1); }
 function topBar(): void {
   PF.nine('pnl', -6, -10, 228, 28, WHITE, 1); const cs = 1 + coinPop * 0.35; PF.sprx('coin0', 12, 9, 0, cs, cs, WHITE, 1); PF.text(comma(Math.round(S.moneyShown)), 20, 2, 1, GOLD, 1, 0);
-  const n = triesOf(R0.gate); for (let i = 0; i < n; i++) PF.spr(i < R0.tries ? 'o2' : 'o2e', 128 + i * 11 - (n - 3) * 0, 2, WHITE, 1); PF.text(gateOf(R0.gate).name, 209, 4, 0, CREAM, 1, 1); PF.text('산소', 124, 4, 0, DIM, 1, 1);
+  const n = triesOf(R0.gate); for (let i = 0; i < n; i++) PF.spr(i < R0.tries ? 'try1' : 'try0', 128 + i * 11 - (n - 3) * 0, 2, WHITE, 1); PF.text(gateOf(R0.gate).name, 209, 4, 0, CREAM, 1, 1); PF.text('남은 발진', 124, 4, 0, DIM, 1, 1);
 }
 function numbers(L: Lay, P: number, add: number, mul: number, sc: number): void {
-  const e = Math.floor((PF.H - 360) * 0.22), y = 118 + e; PF.text('힘 ' + fmt(add) + '  ×' + fmtMul(mul), L.rx, y, 0, DIM, 1, 0.5);
+  const e = Math.floor((PF.H - 360) * 0.22), y = 118 + e; PF.text('연료 ' + fmt(add) + '  ×' + fmtMul(mul), L.rx, y, 0, DIM, 1, 0.5);
   const t = fmt(P), w = PF.width(t, 3), f = Math.min(1, 100 / Math.max(1, w)); const ok = P >= NEED; PF.textx(t, L.rx, y + 27, 3, f * sc, 0, ok ? GOLD : CREAM, 1);
   PF.nine('slot', L.rx - 48, y + 45, 96, 9, WHITE, 1); const u = clamp(P / Math.max(1, NEED), 0, 1); PF.rect(L.rx - 45, y + 48, Math.max(1, Math.round(90 * u)), 3, ok ? GOLD : 0xf0802a, 1); PF.text(ok ? '문 뚫을 만함!' : '문까지 약 ' + fmt(NEED), L.rx, y + 55, 0, ok ? GOLD : DIM, 1, 0.5);
 }
@@ -167,7 +167,7 @@ function drawCard(i: number, x: number, y: number): void {
 function drawInfo(L: Lay): void {
   PF.nine('pnl', 5, L.info, 206, 40, WHITE, 1); const y = L.info; let id = '', star = 1, act = '';
   const p = S.sel > 0 ? partOf(S.sel) : undefined; if (p !== undefined) { id = p.id; star = p.star; act = 'own'; } else if (S.selShop >= 0 && !R0.shop[S.selShop].sold) { id = R0.shop[S.selShop].id; act = 'shop'; }
-  if (id === '') { const g = gateOf(R0.gate); if (famTip !== '') { PF.text(FAM[famTip].name + ' 부품을 모으면', 13, y + 5, 1, FCOL[famTip], 1, 0); PF.text('3개: ' + FAM[famTip].text[0], 13, y + 19, 0, CREAM, 1, 0); PF.text('6개: ' + FAM[famTip].text[1], 13, y + 29, 0, CREAM, 1, 0); return; } PF.text(g.name + '까지 산소 ' + R0.tries + '통', 13, y + 6, 1, CREAM, 1, 0); PF.text(g.text === '' ? '부품은 옆에 뭐가 닿느냐로 세짐' : g.text, 13, y + 23, 0, g.text === '' ? DIM : 0xff9a8a, 1, 0); return; }
+  if (id === '') { const g = gateOf(R0.gate); if (famTip !== '') { PF.text(FAM[famTip].name + ' 부품을 모으면', 13, y + 5, 1, FCOL[famTip], 1, 0); PF.text('3개: ' + FAM[famTip].text[0], 13, y + 19, 0, CREAM, 1, 0); PF.text('6개: ' + FAM[famTip].text[1], 13, y + 29, 0, CREAM, 1, 0); return; } PF.text(g.name + '까지 발진 ' + R0.tries + '번 남음', 13, y + 6, 1, CREAM, 1, 0); PF.text(g.text === '' ? '부품은 옆에 뭐가 닿느냐로 세짐' : g.text, 13, y + 23, 0, g.text === '' ? DIM : 0xff9a8a, 1, 0); return; }
   const d = PARTS[id]; PF.spr('f' + d.f, 13, y + 6, WHITE, 1); PF.text(d.name, 26, y + 4, 1, FCOL[d.f], 1, 0); for (let i = 0; i < star; i++) PF.spr('star', 32 + PF.width(d.name, 1) + i * 9, y + 6, WHITE, 1);
   const ls = PF.wrap(d.d(d.v[star - 1], d.u[star - 1]), 0, 190); for (let i = 0; i < Math.min(2, ls.length); i++) PF.text(ls[i], 13, y + 18 + i * 10, 0, CREAM, 1, 0);
   if (act === 'own' && p !== undefined) { if (d.w !== d.h) { const dy = button('rot', 126, y + 3, 36, 14, 'btng', true); PF.text('돌리기', 144, y + 5 + dy, 0, CREAM, 1, 0.5); } const dy = button('sell', 165, y + 3, 42, 14, 'btng', true); PF.text('팔기 ' + sellPrice(R0, p), 186, y + 5 + dy, 0, GOLD, 1, 0.5); }
@@ -214,6 +214,6 @@ function drawIgnite(): void {
   drawShop(); const L = lay(), x = L.rx + (IG.phase > 0 ? rnd(-1.5, 1.5) : 0), y = 20 + (L.gy - 24) - IG.y, H = PF.H, j = IG.phase === 0 ? Math.min(0.5, IG.i * 0.05) : IG.phase === 1 ? 0.6 + IG.t : 1.7;
   drawShip(LK, Math.round(x), Math.round(y), 0, 0.9, S.spin, j, S.t); if (IG.phase > 0) { PF.glow(true); PF.sprx('glow', x, y + 118, 0, 2.4, 2.8, LK.curse ? 0x9a5bc0 : LK.volt ? 0x58a8ea : 0xff9040, 0.8); PF.glow(false); }
   const yy = L.store + Math.floor((H - L.store) * 0.42), t = fmt(Math.round(IG.P)), w = PF.width(t, 3), f = Math.min(1.7, 176 / Math.max(1, w)); PF.nine('pnl', 8, yy - 52, 200, 104, WHITE, 1);
-  PF.text(IG.mul > 1 ? '힘 ' + fmt(IG.add) + '  ×' + fmtMul(IG.mul) : '힘', 108, yy - 42, 1, DIM, 1, 0.5); PF.textx(t, 108, yy + 4, 3, f * IG.big, IG.big > 1.1 ? (IG.big - 1) * 0.08 * (IG.i % 2 === 0 ? 1 : -1) : 0, IG.P >= NEED ? GOLD : CREAM, 1); PF.nine('slot', 24, yy + 34, 168, 10, WHITE, 1); PF.rect(27, yy + 37, Math.max(1, Math.round(162 * clamp(IG.P / Math.max(1, NEED), 0, 1))), 4, IG.P >= NEED ? GOLD : 0xf0802a, 1);
+  PF.text(IG.mul > 1 ? '연료 ' + fmt(IG.add) + '  ×' + fmtMul(IG.mul) : '연료', 108, yy - 42, 1, DIM, 1, 0.5); PF.textx(t, 108, yy + 4, 3, f * IG.big, IG.big > 1.1 ? (IG.big - 1) * 0.08 * (IG.i % 2 === 0 ? 1 : -1) : 0, IG.P >= NEED ? GOLD : CREAM, 1); PF.nine('slot', 24, yy + 34, 168, 10, WHITE, 1); PF.rect(27, yy + 37, Math.max(1, Math.round(162 * clamp(IG.P / Math.max(1, NEED), 0, 1))), 4, IG.P >= NEED ? GOLD : 0xf0802a, 1);
   drawUiSparks(); drawPops();
 }

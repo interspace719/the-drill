@@ -45,7 +45,7 @@ function onDown(x: number, y: number): void {
   if (SCR === 'shop') { if (press === '' || press === 'cell') { shopDown(x, y); if (press === '' && !D.on) { S.sel = 0; S.selShop = -1; famTip = ''; } } if (press.substring(0, 3) === 'fam') { famTip = press.substring(3); S.sel = 0; S.selShop = -1; } else famTip = ''; }
   else if (SCR === 'fly' && press === 'over') pressOver(); else if (SCR === 'ignite') IG.fast = 4;
 }
-function onMove(x: number, y: number): void { if (!down) return; if (SCR === 'shop') shopMove(x, y); else if (SCR === 'fly' && press !== 'over') { V.tx = clamp(V.tx + (x - lastX) * 1.4, 21, 195); if (HINTS === 2 && Math.abs(x - dnX) > 24) { HINTS = 3; saveAll(); } } lastX = x; }
+function onMove(x: number, y: number): void { if (!down) return; if (SCR === 'shop') shopMove(x, y); else if (SCR === 'fly' && press !== 'over') { V.tx = clamp(V.tx + (x - lastX) * 1.4, 15, 201); if (HINTS === 2 && Math.abs(x - dnX) > 24) { HINTS = 3; saveAll(); } } lastX = x; }
 function onUp(x: number, y: number): void {
   if (!down) return; down = false; const h = hotAt(x, y), id = press; press = '';
   if (SCR === 'shop' && D.on) { shopUp(x, y); return; }
@@ -70,7 +70,7 @@ function tick(dt0: number): void {
   if (SCR === 'title') { V.tx = 108 + 2 * Math.sin(TT * 0.9); V.P = 1e15; updateFly(dt); shake = 0; split = 0; flash = 0; freeze = 0; stepGrains(dt); POPS = []; COINS = []; if (V.y > 9000) toTitle(); }
   else if (SCR === 'intro') { stepPops(dt); }
   else if (SCR === 'shop') stepShop(dt); else if (SCR === 'ignite') stepIgnite(dt);
-  else if (SCR === 'fly') { if (keys['left']) V.tx = clamp(V.x - 50, 21, 195); if (keys['right']) V.tx = clamp(V.x + 50, 21, 195); if (C0.fx.flip && (keys['left'] || keys['right'])) V.tx = 216 - V.x + (keys['left'] ? -50 : 50); updateFly(dt); stepGrains(dt * V.slow); stepPops(dt); stepCoins(dt); if (V.mode === 5 && V.mt > 0.6) landed(); if (V.mode === 6 && V.mt > 1.5) { const d = depthOf(V.topY); R0.bestM = Math.max(R0.bestM, 1000); BEST = Math.max(BEST, d, 1000); R0.money += V.money; for (let i = 0; i < V.crates; i++) give(lootFor(R0, 5)[0]); H0.relics = V.broke; while (OPENED < UNLOCKS.length) OPENED++; RUNK = 5; loopsOff(); gameOver(true); } }
+  else if (SCR === 'fly') { if (keys['left']) V.tx = clamp(V.x - 60, 15, 201); if (keys['right']) V.tx = clamp(V.x + 60, 15, 201); if (C0.fx.flip && (keys['left'] || keys['right'])) V.tx = 216 - V.x + (keys['left'] ? -50 : 50); updateFly(dt); stepGrains(dt * V.slow); stepPops(dt); stepCoins(dt); if (V.mode === 5 && V.mt > 0.6) landed(); if (V.mode === 6 && V.mt > 1.5) { const d = depthOf(V.topY); R0.bestM = Math.max(R0.bestM, 1000); BEST = Math.max(BEST, d, 1000); R0.money += V.money; for (let i = 0; i < V.crates; i++) give(lootFor(R0, 5)[0]); H0.relics = V.broke; while (OPENED < UNLOCKS.length) OPENED++; RUNK = 5; loopsOff(); gameOver(true); } }
   else if (SCR === 'haul') { H0.t += dt; stepGrains(dt); stepPops(dt); stepCoins(dt); if (H0.n < H0.lines.length && H0.t > 0.2) { H0.t = 0; H0.n++; sfx('add', 0.5, Math.pow(2, H0.n / 6)); } }
 }
 function loopsOff(): void { for (const n of ['drill', 'jet', 'grind', 'wind']) PF.loop(n, 0, 1); }
@@ -88,7 +88,7 @@ function draw(): void {
 function hintFly(): void {
   const b = Math.round(Math.sin(clockT * 6) * 2);
   if (HINTS === 2 && V.t > 0.3 && V.mode === 0 && V.P / V.peak >= 0.4) { PF.nine('btn', 38 + b * 2, PF.H * 0.74, 140, 20, WHITE, 1); PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
-  if ((HINTS === 3 || HINTS === 2) && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) { const now = V.P / V.peak < 0.07; PF.nine('btn', 64, PF.H - 82 + b, 148, 20, WHITE, 1); PF.text(now ? '지금 누르기!' : '힘이 바닥날 때 누르기', 138, PF.H - 78 + b, 0, INK, 1, 0.5); }
+  if ((HINTS === 3 || HINTS === 2) && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) { const now = V.P / V.peak < 0.07; PF.nine('btn', 54, PF.H - 82 + b, 158, 20, WHITE, 1); PF.text(now ? '지금 누르기!' : '연료가 바닥날 때 누르기', 133, PF.H - 78 + b, 0, INK, 1, 0.5); }
   if ((HINTS === 3 || HINTS === 2) && V.overT > 0) { HINTS = 4; saveAll(); }
 }
 function bigBtn(id: string, x: number, y: number, w: number, s: string, st: string): void { const dy = button(id, x, y, w, 30, st, true); PF.text(s, x + w / 2, y + 5 + dy, 2, WHITE, 1, 0.5); }
@@ -115,7 +115,7 @@ function drawHaul(): void {
   const q = V.broke > 0 ? GQ[Math.min(5, R0.gate - 1)].split('\n') : [QUIP[(R0.launches * 7 + RUNS) % QUIP.length]]; for (let i = 0; i < q.length; i++) PF.text(q[i], 108, y + 9 + i * 12, 0, V.broke > 0 ? 0xffd9a0 : DIM, 1, 0.5); const y1 = y + 16 + q.length * 12;
   for (let i = 0; i < Math.min(n, H0.n); i++) { const l = H0.lines[i]; PF.text(l.s, 32, y1 + i * 15, 0, CREAM, 1, 0); PF.text(l.v, 184, y1 - 2 + i * 15, 1, l.c, 1, 1); }
   let yy = y1 + n * 15 + 2; if (H0.n >= n) { if (H0.crate.length > 0) { PF.text('상자에서', 32, yy + 2, 0, CREAM, 1, 0); for (let i = 0; i < H0.crate.length; i++) PF.text(PARTS[H0.crate[i]].name, 184, yy + i * 14, 1, FCOL[PARTS[H0.crate[i]].f], 1, 1); yy += 4 + H0.crate.length * 14; } if (H0.unlocked !== '') { PF.text('새 부품이 상점에 나옴', 32, yy + 4, 0, SKY, 1, 0); PF.text(PARTS[H0.unlocked].name, 184, yy + 16, 1, FCOL[PARTS[H0.unlocked].f], 1, 1); }
-    const by = Math.max(y + h + 10, Math.floor(H * 0.80)); label(R0.over ? '산소가 떨어졌다' : '산소 ' + R0.tries + '통 남음', 108, by, 1, R0.over ? RED : CREAM, 1, 0.5); label('눌러서 계속', 108, by + 19, 0, 0xd8c4c0, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5); } drawCoins();
+    const by = Math.max(y + h + 10, Math.floor(H * 0.80)); label(R0.over ? '남은 발진이 없다' : '남은 발진 ' + R0.tries + '번', 108, by, 1, R0.over ? RED : CREAM, 1, 0.5); label('눌러서 계속', 108, by + 19, 0, 0xd8c4c0, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5); } drawCoins();
 }
 function drawLoot(): void {
   const H = PF.H; backdrop(); const y = Math.floor(H * 0.12); PF.text('잔해에서 건진 것', 108, y, 2, CREAM, 1, 0.5); PF.text('하나만 가져가기', 108, y + 22, 0, DIM, 1, 0.5); const ch = Math.min(84, Math.floor((H - y - 90) / 3) - 6);
@@ -130,9 +130,9 @@ function rankBox(y: number): void {
   const u = easeOut(clamp((TT - 0.8) / 1.1, 0, 1)), p = H0.rp0 + H0.dRP * u, r = rankOf(p), r0 = rankOf(H0.rp0); PF.nine('pnl2', 18, y, 180, 46, WHITE, 1); PF.textx(RANKS[r], 50, y + 22, 2, r !== r0 && u < 1 ? 1.2 : 1, 0, RANKC[r], 1); PF.text((H0.dRP >= 0 ? '+' : '') + H0.dRP + '점', 186, y + 8, 1, H0.dRP >= 0 ? GREEN : RED, 1, 1);
   PF.nine('slot', 82, y + 26, 106, 11, WHITE, 1); PF.rect(85, y + 29, Math.max(1, Math.round(100 * clamp((p - r * 100) / 100, 0, 1))), 5, RANKC[r], 1);
 }
-function statRows(y: number): void { const s = R0, a: string[][] = [['가장 높이', s.bestM + 'm'], ['부순 문', s.gate + '개'], ['가장 센 힘', fmt(s.bestP)], ['발진', s.launches + '번'], ['갈아 버린 괴물', s.kills + '마리']]; for (let i = 0; i < a.length; i++) { PF.text(a[i][0], 32, y + i * 15, 0, CREAM, 1, 0); PF.text(a[i][1], 184, y - 2 + i * 15, 1, GOLD, 1, 1); } }
+function statRows(y: number): void { const s = R0, a: string[][] = [['가장 높이', s.bestM + 'm'], ['부순 문', s.gate + '개'], ['가장 많은 연료', fmt(s.bestP)], ['발진', s.launches + '번'], ['갈아 버린 괴물', s.kills + '마리']]; for (let i = 0; i < a.length; i++) { PF.text(a[i][0], 32, y + i * 15, 0, CREAM, 1, 0); PF.text(a[i][1], 184, y - 2 + i * 15, 1, GOLD, 1, 1); } }
 function drawOver(): void {
-  const H = PF.H, y0 = Math.floor(H * 0.12); cavern(clamp(0.5 - TT * 0.5, 0.12, 0.5)); PF.light(108, y0 + 20, 120, 0.4, 0.2, 0.2); compose(); PF.text('산소가 떨어졌다', 108, y0, 2, RED, clamp(TT * 3, 0, 1), 0.5); PF.text(R0.gate >= 3 ? '그래도 꽤 가까웠다.' : '마을 사람들은 놀라지 않았다.', 108, y0 + 24, 0, DIM, clamp(TT * 3 - 1, 0, 1), 0.5);
+  const H = PF.H, y0 = Math.floor(H * 0.12); cavern(clamp(0.5 - TT * 0.5, 0.12, 0.5)); PF.light(108, y0 + 20, 120, 0.4, 0.2, 0.2); compose(); PF.text('남은 발진이 없다', 108, y0, 2, RED, clamp(TT * 3, 0, 1), 0.5); PF.text(R0.gate >= 3 ? '그래도 꽤 가까웠다.' : '마을 사람들은 놀라지 않았다.', 108, y0 + 24, 0, DIM, clamp(TT * 3 - 1, 0, 1), 0.5);
   PF.nine('pnl', 18, y0 + 44, 180, 88, WHITE, 1); statRows(y0 + 54); rankBox(y0 + 140); if (TT > 0.5) { bigBtn('again', 18, H - 84, 180, '다시 파기', 'btn'); const dy = button('home', 68, H - 44, 80, 20, 'btng', true); PF.text('처음으로', 108, H - 40 + dy, 0, CREAM, 1, 0.5); }
 }
 /* 가짜 탈출: 빛인 줄 알았는데 더 큰 지하의 조명 */

@@ -5,15 +5,15 @@ vec3 T(float i, vec2 w){ float c = mod(i, 5.), r = floor(i / 5.); return texture
 float N(vec2 w){ return 1.1 * sin(w.x * .23 + w.y * .17) + .8 * sin(w.y * .41 - w.x * .13) + .5 * sin(w.x * .61 + w.y * .07); }
 void main(){
   vec2 p = floor(gl_FragCoord.xy), w = vec2(p.x, p.y + uA.x); float k = w.y < uA.z ? uB.z : uB.w; vec2 tip = uB.xy; vec3 c = T(k, w); bool rock = k == 2. || k == 5., sand = k == 3., hot = k == 4.;
-  float f0 = F(w), f = f0 + N(w) * .55, near = 0.; if (w.y < 0. && w.y < -112.) f = -20.;
-  if (rock) { vec3 cr = T(k == 2. ? 6. : 7., w); f += (dot(c, vec3(.33)) - .32) * 5.; float dt = length((w - tip) * vec2(1., .95)); near = max(clamp(1.15 - dt / 78., 0., 1.) * uC.x, clamp(1. + f0 / 15., 0., 1.) * .8); if (near > .30 + .16 * sin(w.x * .5) * sin(w.y * .37)) c = cr; }
+  float f0 = F(w), f = f0 + N(w) * .55, near = 0.; if (w.y < 0. && w.y < -74.) f = -20.;
+  if (rock) { vec3 cr = T(k == 2. ? 6. : 7., w); f += (dot(c, vec3(.33)) - .32) * 5.; float dt = length((w - tip) * vec2(1., .95)); near = max(clamp(1.15 - dt / 44., 0., 1.) * uC.x, clamp(1. + f0 / 9., 0., 1.) * .8); if (near > .30 + .16 * sin(w.x * .5) * sin(w.y * .37)) c = cr; }
   if (f <= 0.) { float d = -f, lit = F(w + vec2(-2., 2.)) - f0;
-    if (sand) { if (d < 2.6) c = mix(c, vec3(.98, .9, .68), .55); else if (d < 7.) c *= .92; }
+    if (sand) { if (d < 2.6) c = mix(c, vec3(.70, .56, .40), .55); else if (d < 7.) c *= .92; }
     else { if (d < 1.2) c = vec3(.07, .05, .085); else if (d < 3.8) c = lit > .4 ? min(c * 1.75 + .05, 1.) : c * 1.12; else if (d < 8.) c *= .84; }
-    if (hot || k == 5.) { float a = clamp((tip.y - w.y) / 175., 0., 1.), h = clamp(1.15 - d / (5.2 - 3.4 * a), 0., 1.) * (1. - a) * step(w.y, tip.y + 7.) * step(abs(w.x - tip.x), 84.) * uC.x * (hot ? 1. : .55); h = floor(h * 6. + mod(p.x + p.y, 2.) * .5) / 6.; if (h > .1) c = h > .82 ? vec3(1., .95, .69) : h > .62 ? vec3(.99, .79, .29) : h > .42 ? vec3(.94, .5, .16) : h > .22 ? vec3(.78, .25, .12) : vec3(.42, .11, .09); }
+    if (hot || k == 5.) { float a = clamp((tip.y - w.y) / 130., 0., 1.), h = clamp(1.15 - d / (5.2 - 3.4 * a), 0., 1.) * (1. - a) * step(w.y, tip.y + 7.) * step(abs(w.x - tip.x), 84.) * uC.x * (hot ? 1. : .55); h = floor(h * 6. + mod(p.x + p.y, 2.) * .5) / 6.; if (h > .1) c = h > .82 ? vec3(1., .95, .69) : h > .62 ? vec3(.99, .79, .29) : h > .42 ? vec3(.94, .5, .16) : h > .22 ? vec3(.78, .25, .12) : vec3(.42, .11, .09); }
   } else {
-    c = T(9. + k, w); float u = 26. - min(f0, 26.), g = fract((w.y + u * u * .021) / 7.); if (!sand) c *= g < .16 ? 1.45 : g > .8 ? .72 : 1.; if (F(w + vec2(-7., 7.)) + N(w) * .55 < 0.) c *= .55; else if (f < 2.) c *= .8;
-    if (sand) { float r = uA.w - abs(w.x - tip.x) * .35 + 4. * sin(w.x * .21 + 1.) - w.y; if (r > 0.) { c = T(8., w); if (r < 2.) c = vec3(.98, .91, .7); } }
+    c = T(9. + k, w); float u = 17. - min(f0, 17.), g = fract((w.y + u * u * .045) / 7.); if (!sand) c *= g < .16 ? 1.45 : g > .8 ? .72 : 1.; if (F(w + vec2(-7., 7.)) + N(w) * .55 < 0.) c *= .55; else if (f < 2.) c *= .8;
+    if (sand) { float r = uA.w - abs(w.x - tip.x) * .35 + 4. * sin(w.x * .21 + 1.) - w.y; if (r > 0.) { c = T(8., w); if (r < 2.) c = vec3(.70, .56, .40); } }
   }
   gl_FragColor = vec4(c, 1.); }`;
 /* 빛: 배의 불빛과 터지는 빛만큼만 밝다. 단계가 지는 도트식 그라데이션 */

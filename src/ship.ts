@@ -7,10 +7,12 @@ function lookOf(s: Run): Look {
   return l;
 }
 function lookKey(l: Look): string { return (l.fire ? 'F' : '-') + (l.volt ? 'E' : '-') + (l.saw ? 'S' : '-') + (l.curse ? 'C' : '-') + (l.gold ? 'G' : '-'); }
+/* 올라가는 중에는 배를 60% 로 그린다. 줄인 그림이 아니라 따로 작게 그린 것(이름 앞 s_) */
+const FK = 0.6;
 /* (tx,ty)는 드릴 끝. rot 은 기울기(라디안), jet 0~2 는 불꽃 세기 */
 function shipPart(n: string, tx: number, ty: number, rot: number, sc: number, a: number): void {
-  const an = ANCH[n], ox = (an[0] + PF.sw(n) / 2) * sc, oy = (an[1] + 52 + PF.sh(n) / 2) * sc, c = Math.cos(rot), s = Math.sin(rot);
-  PF.sprx(n, tx + ox * c - oy * s, ty + ox * s + oy * c, rot, sc, sc, WHITE, a);
+  const sm = sc < 0.7, m = sm ? 's_' + n : n, k = sm ? 1 : sc, an = ANCH[m], ox = (an[0] + PF.sw(m) / 2) * k, oy = (an[1] + (sm ? 52 * FK : 52) + PF.sh(m) / 2) * k, c = Math.cos(rot), s = Math.sin(rot);
+  PF.sprx(m, tx + ox * c - oy * s, ty + ox * s + oy * c, rot, k, k, WHITE, a);
 }
 function drawShip(l: Look, tx: number, ty: number, rot: number, sc: number, spin: number, jet: number, t: number): void {
   const c = Math.cos(rot), s = Math.sin(rot), at = (ox: number, oy: number): number[] => [tx + (ox * c - oy * s) * sc, ty + (ox * s + oy * c) * sc];
@@ -19,7 +21,8 @@ function drawShip(l: Look, tx: number, ty: number, rot: number, sc: number, spin
     const w = (0.8 + 0.25 * Math.min(jet, 1.4)) * sc, h = (0.35 + 0.65 * jet) * sc, q = at(0, 95 + 22 * h / sc); PF.sprx('jet' + col + f, q[0], q[1], rot, w, h, WHITE, 1);
     if (l.fire) for (const sx of [-25, 25]) { const e = at(sx, 94 + 10 * jet); PF.sprx('jet' + (l.curse ? 'C' : 'A') + (f + 1) % 3, e[0], e[1], rot, 0.45 * sc, 0.42 * jet * sc + 0.05, WHITE, 1); }
   }
-  if (l.saw) for (const sx of [-25, 25]) { const e = at(sx, 62); PF.sprx('saw' + Math.floor(spin * 9) % 2, e[0], e[1], spin * 2 * (sx > 0 ? 1 : -1), sc, sc, WHITE, 1); }
+  if (l.saw) for (const sx of [-25, 25]) { const e = at(sx, 62), sm = sc < 0.7; PF.sprx((sm ? 's_saw' : 'saw') + Math.floor(spin * 9) % 2, e[0], e[1], spin * 2 * (sx > 0 ? 1 : -1), sm ? 1 : sc, sm ? 1 : sc, WHITE, 1); }
+  if (sc < 0.7) shipPart('edge', tx, ty, rot, sc, 1);
   shipPart('body' + (l.gold ? (l.curse ? 'GC' : 'G') : l.curse ? 'C' : 'A'), tx, ty, rot, sc, 1);
   shipPart('tip' + (l.fire ? 'F' : l.gold ? 'G' : 'A') + (Math.floor(spin * 6) % 6), tx, ty, rot, sc, 1);
   shipPart('win' + (l.curse ? 'C' : l.volt ? 'E' : l.fire ? 'F' : 'A'), tx, ty, rot, sc, 1);
