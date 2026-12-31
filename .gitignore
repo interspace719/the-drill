@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 preview/*
 !preview/.gitkeep
+dist/*.zip

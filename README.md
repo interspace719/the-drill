@@ -5,7 +5,8 @@
 ## 바로 해 보기
 
 - **웹 판**: `dist/web/index.html` 을 더블클릭하면 브라우저에서 열립니다. `assets.js` 가 같은 폴더에 있어야 합니다.
-- **러브 판**: [love2d.org](https://love2d.org) 에서 LÖVE 11.5 를 설치하고 `dist/TheDRILL.love` 를 더블클릭합니다. F11 은 전체 화면입니다.
+- **러브 판 (윈도우, 설치 없이)**: `TheDRILL 윈도우.zip` 을 먼저 전부 풀고 `TheDRILL.exe` 를 더블클릭합니다. 새로 만들려면 LÖVE 11.5 의 win64 zip 을 받아 푼 뒤 `python love/pack_windows.py <그 폴더>` 를 돌립니다.
+- **러브 판 (LÖVE 설치)**: [love2d.org](https://love2d.org) 에서 LÖVE 11.5 를 설치하고 `dist/TheDRILL.love` 를 더블클릭합니다. F11 은 전체 화면입니다.
 
 조작: 마우스나 손가락으로 끌기. 키보드는 ← → (또는 A D) 조종, Space 발진과 과부하, R 부품 돌리기.
 
