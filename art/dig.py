@@ -177,7 +177,7 @@ def s6():
 noise0 = noise(46, 34, 14)
 if __name__ == '__main__':
     fs = [s1, s2, s3, s4, s5, s6]; pick = [int(a) for a in sys.argv[1:]] or range(1, 7); ims = []
-    for i in pick: im = fs[i - 1](); im.save(f'/tmp/dig{i}.png'); ims.append(im)
+    for i in pick: im = fs[i - 1](); im.save(f'preview/dig{i}.png'); ims.append(im)
     n = len(ims); c = min(3, n); o = Image.new('RGB', (c * (W + 6), -(-n // c) * (H + 6)))
     for i, im in enumerate(ims): o.paste(im.convert('RGB'), (i % c * (W + 6), i // c * (H + 6)))
-    o.resize((o.width * 3, o.height * 3), 0).save('/tmp/dig.png')
+    o.resize((o.width * 3, o.height * 3), 0).save('preview/dig.png')

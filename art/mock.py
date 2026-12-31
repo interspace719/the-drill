@@ -116,5 +116,5 @@ def shop():
 ims = [flight(0).im, shop().im, flight(3, 5).im]
 o = Image.new('RGB', (W * 3 + 16, H), (0, 0, 0))
 for i, im in enumerate(ims): o.paste(im.convert('RGB'), (i * (W + 8), 0))
-o.resize((o.width * 3, o.height * 3), 0).save('/tmp/mock.png')
-for i, im in enumerate(ims): im.convert('RGB').resize((W * 4, H * 4), 0).save(f'/tmp/mock{i}.png')
+o.resize((o.width * 3, o.height * 3), 0).save('preview/mock.png')
+for i, im in enumerate(ims): im.convert('RGB').resize((W * 4, H * 4), 0).save(f'preview/mock{i}.png')

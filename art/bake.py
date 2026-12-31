@@ -257,4 +257,4 @@ if __name__ == '__main__':
     for n, q in GROUND.items():
         if x + 216 > 1096: x = 0; y += 262
         if y + 256 < 1500: im.alpha_composite(q, (x, y)); x += 218
-    im.save('/tmp/bake.png'); print(len(SPR), sum(q.width * q.height for q in SPR.values()))
+    im.save('preview/bake.png'); print(len(SPR), sum(q.width * q.height for q in SPR.values()))

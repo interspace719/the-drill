@@ -282,5 +282,5 @@ if __name__ == '__main__':
         q = ART[n]
         if x + q.w > W - 6: x = 6; y += rowh + 6; rowh = 0
         im.alpha_composite(q.img(), (x, y)); x += q.w + 6; rowh = max(rowh, q.h)
-    im.resize((im.width * 4, im.height * 4), 0).save('/tmp/parts.png')
+    im.resize((im.width * 4, im.height * 4), 0).save('preview/parts.png')
     print(len(names), 'parts')

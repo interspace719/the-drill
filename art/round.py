@@ -185,4 +185,4 @@ if __name__ == '__main__':
     for i, k in enumerate(((), ('fire',), ('volt',), ('saw',), ('curse',), ('gold',), ('saw', 'volt'), ('fire', 'curse'))): im.alpha_composite(ship(k, spin=.1 * i), (i % 4 * 72 - 8, i // 4 * 116 - 8))
     im.alpha_composite(mole(), (2, 246)); im.alpha_composite(centi(), (80, 240)); im.alpha_composite(grub(), (170, 240)); im.alpha_composite(olm(), (90, 288)); 
     im.alpha_composite(worm(bez(((95, 90), (70, 80), (60, 20), (20, 30)), 44), 13, math.pi * .9, w=100, h=88), (206, 238))
-    im.resize((im.width * S, im.height * S), 0).save('/tmp/round.png')
+    im.resize((im.width * S, im.height * S), 0).save('preview/round.png')

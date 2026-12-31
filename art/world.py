@@ -422,4 +422,4 @@ if __name__ == '__main__':
     for n, q in S.items():
         if x + q.w > 896: x = 4; y += rh + 4; rh = 0
         im.alpha_composite(q.img(), (x, y)); x += q.w + 4; rh = max(rh, q.h)
-    im.crop((0, 0, 900, min(640, y + rh + 4))).resize((1800, 2 * min(640, y + rh + 4)), 0).save('/tmp/world.png'); print(len(S), y + rh)
+    im.crop((0, 0, 900, min(640, y + rh + 4))).resize((1800, 2 * min(640, y + rh + 4)), 0).save('preview/world.png'); print(len(S), y + rh)

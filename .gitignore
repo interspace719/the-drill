@@ -3,3 +3,5 @@ build/
 dist/love/
 __pycache__/
 *.pyc
+preview/*
+!preview/.gitkeep
