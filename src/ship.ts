@@ -1,4 +1,4 @@
-/* 관통 - 드릴선 겉모습. 배는 하나이고, 핵심 부품이 실리면 겹쳐서 조금씩 변한다 */
+/* The DRILL - 드릴선 겉모습. 배는 하나이고, 핵심 부품이 실리면 겹쳐서 조금씩 변한다 */
 interface Look { fire: boolean; volt: boolean; saw: boolean; curse: boolean; gold: boolean; }
 const KEYLOOK: { [k: string]: string } = { furnace: 'fire', flame: 'fire', powder: 'fire', coil: 'volt', rod: 'volt', amp: 'volt', saw: 'saw', shaft: 'saw', spring: 'saw', heart: 'curse', rage: 'curse', wisp: 'curse', leech: 'curse', engine: 'gold', plate: 'gold', safe: 'gold' };
 function lookOf(s: Run): Look {

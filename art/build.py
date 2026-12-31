@@ -85,7 +85,7 @@ def display_font(idx, size, out, want=None):
 
 def logo(ch, name, size=84):
     """One huge sign letter, cut from plate metal and lit from above."""
-    f = ImageFont.truetype(io.BytesIO(BHS[ch].getvalue()), size); im = Image.new('L', (size * 2, size * 2), 0); ImageDraw.Draw(im).text((size // 2, size // 4), ch, 255, font=f); m0 = np.asarray(im) > 118; ys, xs = np.where(m0); m = np.pad(m0[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 7); h, w = m.shape; q = Px(w, h + 3)
+    f = ImageFont.truetype(io.BytesIO(BHS[ch[0]].getvalue()), size); im = Image.new('L', (size * 4, size * 2), 0); ImageDraw.Draw(im).text((size // 2, size // 4), ch, 255, font=f); m0 = np.asarray(im) > 118; ys, xs = np.where(m0); m = np.pad(m0[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 7); h, w = m.shape; q = Px(w, h + 3)
     ero = lambda a, n: a if n == 0 else ero(a & np.roll(a, 1, 0) & np.roll(a, -1, 0) & np.roll(a, 1, 1) & np.roll(a, -1, 1), n - 1)
     dil = lambda a, n: a if n == 0 else dil(a | np.roll(a, 1, 0) | np.roll(a, -1, 0) | np.roll(a, 1, 1) | np.roll(a, -1, 1), n - 1)
     rim = dil(m, 3); q.a[3:][rim] = (18, 13, 22, 255); q.a[:h][rim] = (18, 13, 22, 255); d = dil(m, 1); q.a[1:h + 1][d] = (122, 44, 26, 255); q.a[2:h + 2][m] = np.where(True, (90, 28, 22, 255), 0)
@@ -102,7 +102,7 @@ def logo(ch, name, size=84):
     SPR[name] = q
 
 
-logo('관', 'logo0'); logo('통', 'logo1')
+logo('DR', 'logo0', 56); logo('LL', 'logo1', 56); logo('The', 'logo2', 24)
 display_font(2, 17, 1, DISPLAY + ''.join(c for c in chars if '가' <= c <= '힣'))
 display_font(3, 30, 2)
 

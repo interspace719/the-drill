@@ -1,1 +1,18 @@
-{"name":"drill","private":true,"version":"0.1.0","dependencies":{"lua-types":"^2.15.0","typescript":"^6.0.2","typescript-to-lua":"^1.37.6"}}
+{
+  "name": "the-drill",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "lua-types": "^2.15.0",
+    "typescript": "^6.0.2",
+    "typescript-to-lua": "^1.37.6"
+  },
+  "description": "The DRILL: 지하에서 드릴선을 조립해 뚫고 올라가는 솔로 도트 게임",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && python web/build.py && tstl -p tsconfig.love.json && python love/build.py",
+    "art": "python art/build.py",
+    "sound": "python audio/make.py",
+    "sim": "node test/sim.js 60",
+    "tune": "node test/tune.js 160"
+  }
+}

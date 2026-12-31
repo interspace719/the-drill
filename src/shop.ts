@@ -1,4 +1,4 @@
-/* 관통 - 조립장: 부품 칸, 창고, 상점, 끌어다 놓기, 점화 연출 */
+/* The DRILL - 조립장: 부품 칸, 창고, 상점, 끌어다 놓기, 점화 연출 */
 interface Hot { id: string; x: number; y: number; w: number; h: number; on: boolean; }
 let HOT: Hot[] = []; let press = '';
 const CELL = 20;

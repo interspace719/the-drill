@@ -1,4 +1,4 @@
-/* 관통 - 화면 도구: 색, 알갱이, 떠오르는 글자, 흔들림, 소리 묶음 */
+/* The DRILL - 화면 도구: 색, 알갱이, 떠오르는 글자, 흔들림, 소리 묶음 */
 interface Platform {
   W: number; H: number;
   begin(layer: number): void; compose(shx: number, shy: number): void; end(split: number, flash: number, c: number): void;

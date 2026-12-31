@@ -8,7 +8,7 @@ html = f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>관통 미리보기</title>
+<title>The DRILL</title>
 <meta name="claude:search" content="지하에서 드릴선을 조립해 천장을 뚫고 올라가는 솔로 도트 게임. 백팩식 부품 배치, 문 부수기, 과부하.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <style>

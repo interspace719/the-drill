@@ -1,0 +1,5 @@
+node_modules/
+build/
+dist/love/
+__pycache__/
+*.pyc

@@ -1,4 +1,4 @@
-/* 관통 - 발진: 뚫고 올라가기, 문 갈기, 과부하, 추락 */
+/* The DRILL - 발진: 뚫고 올라가기, 문 갈기, 과부하, 추락 */
 interface GateAnim { t: number; }
 const V = {
   P: 0, peak: 1, disp: 0, ch: 0, x: 108, tx: 108, y: -12, v: 0, rot: 0, k: 0, mode: 0, t: 0, mt: 0, spin: 0, jet: 1, boost: 0, slow: 1,

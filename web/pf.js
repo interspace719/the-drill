@@ -1,4 +1,4 @@
-/* 관통 - 웹 쪽 바닥: WebGL2 로 도트 그리기, 소리, 손가락, 저장 */
+/* The DRILL - 웹 쪽 바닥: WebGL2 로 도트 그리기, 소리, 손가락, 저장 */
 const PF = (() => {
   const cv = document.getElementById('c'), gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); if (!gl) { document.getElementById('msg').textContent = '이 브라우저에서는 화면을 그릴 수 없음 (WebGL2 필요)'; throw new Error('no webgl2'); }
   const pf = { W: 216, H: 400 }, MASK_H = 1024, S = ATLAS.spr, F = ATLAS.fonts;

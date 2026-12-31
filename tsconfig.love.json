@@ -1,0 +1,1 @@
+{ "extends": "./tsconfig.json", "compilerOptions": { "outDir": "build/love", "rootDir": "src", "types": ["lua-types/jit"], "sourceMap": false }, "include": ["src/*.ts"], "tstl": { "luaTarget": "JIT", "luaLibImport": "require", "noImplicitSelf": true, "noHeader": false } }

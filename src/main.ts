@@ -1,4 +1,4 @@
-/* 관통 - 화면 흐름: 제목, 이야기, 정산, 고르기, 끝, 등급 */
+/* The DRILL - 화면 흐름: 제목, 이야기, 정산, 고르기, 끝, 등급 */
 let SCR = 'title', HINTS = 0, DEMO = false, MUTED = false, TT = 0;
 let RP = 0, BEST = 0, CLEARS = 0, RUNS = 0, OPENED = 0, SEEN = false;
 const RANKS: string[] = ['고철', '구리', '강철', '은', '금', '백금', '지상'], RANKC: number[] = [0xa08a82, 0xd08a58, 0xaab6c4, 0xe4e8ea, 0xf5c042, 0x9ce0dc, 0xfff3b0];
@@ -67,7 +67,7 @@ function tap(id: string, x: number, y: number): void {
 /* ---------- 한 박자 ---------- */
 function tick(dt0: number): void {
   const dt = Math.min(0.05, dt0); clockT += dt; TT += dt; stepFeel(dt); if (freeze > 0) { freeze -= dt; return; }
-  if (SCR === 'title') { V.tx = 108 + 9 * Math.sin(TT * 0.9); V.P = 1e15; updateFly(dt); shake = 0; split = 0; flash = 0; freeze = 0; stepGrains(dt); POPS = []; COINS = []; if (V.y > 9000) toTitle(); }
+  if (SCR === 'title') { V.tx = 108 + 2 * Math.sin(TT * 0.9); V.P = 1e15; updateFly(dt); shake = 0; split = 0; flash = 0; freeze = 0; stepGrains(dt); POPS = []; COINS = []; if (V.y > 9000) toTitle(); }
   else if (SCR === 'intro') { stepPops(dt); }
   else if (SCR === 'shop') stepShop(dt); else if (SCR === 'ignite') stepIgnite(dt);
   else if (SCR === 'fly') { if (keys['left']) V.tx = clamp(V.x - 50, 21, 195); if (keys['right']) V.tx = clamp(V.x + 50, 21, 195); if (C0.fx.flip && (keys['left'] || keys['right'])) V.tx = 216 - V.x + (keys['left'] ? -50 : 50); updateFly(dt); stepGrains(dt * V.slow); stepPops(dt); stepCoins(dt); if (V.mode === 5 && V.mt > 0.6) landed(); if (V.mode === 6 && V.mt > 1.5) { const d = depthOf(V.topY); R0.bestM = Math.max(R0.bestM, 1000); BEST = Math.max(BEST, d, 1000); R0.money += V.money; for (let i = 0; i < V.crates; i++) give(lootFor(R0, 5)[0]); H0.relics = V.broke; while (OPENED < UNLOCKS.length) OPENED++; RUNK = 5; loopsOff(); gameOver(true); } }
@@ -94,7 +94,7 @@ function hintFly(): void {
 function bigBtn(id: string, x: number, y: number, w: number, s: string, st: string): void { const dy = button(id, x, y, w, 30, st, true); PF.text(s, x + w / 2, y + 5 + dy, 2, WHITE, 1, 0.5); }
 function muteBtn(): void { const dy = button('mute', PF.W - 48, 5, 43, 16, 'btng', true); PF.text(MUTED ? '소리 끔' : '소리 켬', PF.W - 26, 8 + dy, 0, MUTED ? DIM : CREAM, 1, 0.5); }
 function drawTitle(): void {
-  const H = PF.H, y = Math.floor(H * 0.40) + 42, s = Math.sin(clockT * 30) * 0.6; PF.sprx('logo0', 46 + s, y, 0, 1, 1, WHITE, 1); PF.sprx('logo1', 170 - s, y, 0, 1, 1, WHITE, 1);
+  const H = PF.H, y = Math.floor(H * 0.40) + 42, s = Math.sin(clockT * 30) * 0.6; PF.sprx('logo0', 47 + s, y, 0, 1, 1, WHITE, 1); PF.sprx('logo1', 168 - s, y, 0, 1, 1, WHITE, 1); PF.sprx('logo2', 32, y - 40, 0, 1, 1, WHITE, 1);
   PF.nine('pnl', 33, H * 0.77, 150, 26, WHITE, 0.92); PF.text('눌러서 시작', 108, H * 0.77 + 5, 1, Math.floor(clockT * 2) % 2 === 0 ? GOLD : CREAM, 1, 0.5);
   if (RUNS > 0) { const r = rankOf(RP); PF.nine('pnl', 6, 5, 118, 16, WHITE, 0.92); PF.text(RANKS[r], 13, 8, 0, RANKC[r], 1, 0); PF.text('최고 ' + BEST + 'm', 118, 8, 0, CREAM, 1, 1); } muteBtn(); PF.text('미리보기 판', 108, H - 14, 0, 0xc8b4b0, 0.8, 0.5);
 }

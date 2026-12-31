@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>관통 미리보기</title>
+<title>The DRILL</title>
 <meta name="claude:search" content="지하에서 드릴선을 조립해 천장을 뚫고 올라가는 솔로 도트 게임. 백팩식 부품 배치, 문 부수기, 과부하.">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <style>
@@ -51,7 +51,7 @@ void main(){ vec2 e = vec2(uX / uR.x, 0.); vec3 c = uX > .15 ? vec3(S(v + e).r, 
 const ANCH = { "tipA0": [-24, -53], "tipF0": [-24, -53], "tipG0": [-24, -53], "tipA1": [-23, -53], "tipF1": [-23, -53], "tipG1": [-23, -53], "tipA2": [-23, -53], "tipF2": [-23, -53], "tipG2": [-23, -53], "tipA3": [-23, -53], "tipF3": [-23, -53], "tipG3": [-23, -53], "tipA4": [-23, -53], "tipF4": [-23, -53], "tipG4": [-23, -53], "tipA5": [-24, -53], "tipF5": [-24, -53], "tipG5": [-24, -53], "bodyA": [-28, -13], "bodyC": [-28, -13], "bodyG": [-28, -13], "bodyGC": [-28, -13], "winA": [-9, 3], "winF": [-9, 3], "winE": [-9, 3], "winC": [-9, 3], "addF": [-31, 13], "addE": [-28, -23] };
 
 "use strict";
-/* 관통 - 규칙과 숫자. 화면과 소리는 모른다.
+/* The DRILL - 규칙과 숫자. 화면과 소리는 모른다.
    웹(JS)과 러브(Lua) 양쪽으로 변환되므로 배열에 null 을 넣지 않고, 0 이나 빈 글자를 거짓으로 쓰지 않는다. */
 const FKEYS = ['F', 'E', 'G', 'C', 'M'];
 const FAM = {
@@ -2464,7 +2464,7 @@ function drawIgnite() {
 }
 
 "use strict";
-/* 관통 - 화면 흐름: 제목, 이야기, 정산, 고르기, 끝, 등급 */
+/* The DRILL - 화면 흐름: 제목, 이야기, 정산, 고르기, 끝, 등급 */
 let SCR = 'title', HINTS = 0, DEMO = false, MUTED = false, TT = 0;
 let RP = 0, BEST = 0, CLEARS = 0, RUNS = 0, OPENED = 0, SEEN = false;
 const RANKS = ['고철', '구리', '강철', '은', '금', '백금', '지상'], RANKC = [0xa08a82, 0xd08a58, 0xaab6c4, 0xe4e8ea, 0xf5c042, 0x9ce0dc, 0xfff3b0];
@@ -2741,7 +2741,7 @@ function tick(dt0) {
         return;
     }
     if (SCR === 'title') {
-        V.tx = 108 + 9 * Math.sin(TT * 0.9);
+        V.tx = 108 + 2 * Math.sin(TT * 0.9);
         V.P = 1e15;
         updateFly(dt);
         shake = 0;
@@ -2862,8 +2862,9 @@ function bigBtn(id, x, y, w, s, st) { const dy = button(id, x, y, w, 30, st, tru
 function muteBtn() { const dy = button('mute', PF.W - 48, 5, 43, 16, 'btng', true); PF.text(MUTED ? '소리 끔' : '소리 켬', PF.W - 26, 8 + dy, 0, MUTED ? DIM : CREAM, 1, 0.5); }
 function drawTitle() {
     const H = PF.H, y = Math.floor(H * 0.40) + 42, s = Math.sin(clockT * 30) * 0.6;
-    PF.sprx('logo0', 46 + s, y, 0, 1, 1, WHITE, 1);
-    PF.sprx('logo1', 170 - s, y, 0, 1, 1, WHITE, 1);
+    PF.sprx('logo0', 47 + s, y, 0, 1, 1, WHITE, 1);
+    PF.sprx('logo1', 168 - s, y, 0, 1, 1, WHITE, 1);
+    PF.sprx('logo2', 32, y - 40, 0, 1, 1, WHITE, 1);
     PF.nine('pnl', 33, H * 0.77, 150, 26, WHITE, 0.92);
     PF.text('눌러서 시작', 108, H * 0.77 + 5, 1, Math.floor(clockT * 2) % 2 === 0 ? GOLD : CREAM, 1, 0.5);
     if (RUNS > 0) {
@@ -3053,7 +3054,7 @@ function drawEnd() {
     }
 }
 
-/* 관통 - 웹 쪽 바닥: WebGL2 로 도트 그리기, 소리, 손가락, 저장 */
+/* The DRILL - 웹 쪽 바닥: WebGL2 로 도트 그리기, 소리, 손가락, 저장 */
 const PF = (() => {
   const cv = document.getElementById('c'), gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); if (!gl) { document.getElementById('msg').textContent = '이 브라우저에서는 화면을 그릴 수 없음 (WebGL2 필요)'; throw new Error('no webgl2'); }
   const pf = { W: 216, H: 400 }, MASK_H = 1024, S = ATLAS.spr, F = ATLAS.fonts;
