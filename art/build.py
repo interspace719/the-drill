@@ -1,5 +1,5 @@
 """Packs every sprite and glyph into one atlas and writes the lookup for both engines."""
-import sys, os, glob, json, re
+import sys, os, glob, json, re, zipfile
 sys.path.insert(0, os.path.dirname(__file__))
 from px import *
 import parts, world, bake
@@ -46,8 +46,9 @@ bitmap_font(0, ROOT + '/fonts/Galmuri9.ttf', 10, 9)
 bitmap_font(1, ROOT + '/fonts/Galmuri11.ttf', 12, 11)
 
 BHS = {}
-for p in glob.glob(ROOT + '/fonts/bhs/*.woff2'):
-    t = TTFont(p); cm = t.getBestCmap(); t.flavor = None; b = io.BytesIO(); t.save(b)
+FZ = zipfile.ZipFile(ROOT + '/fonts/BlackHanSans-woff2.zip')
+for p in FZ.namelist():
+    t = TTFont(io.BytesIO(FZ.read(p))); cm = t.getBestCmap(); t.flavor = None; b = io.BytesIO(); t.save(b)
     for c in cm:
         if chr(c) in DISPLAY or chr(c) in chars: BHS.setdefault(chr(c), b)
 
