@@ -1,14 +1,14 @@
-const sim = require('./sim.js'); const { C, playRun } = sim;
-const target = +process.argv[2] || .88, n = +process.argv[3] || 80, bot = { skill: 1, save: 100 };
-const h = C.TUNE.h; h[0] = 1.5;
+/* 문마다 "보통" 봇이 통과하는 비율이 목표가 되도록 지층의 단단함을 맞춘다 */
+const { playRun, C } = require('./sim.js');
+const N = +process.argv[2] || 120, target = (process.argv[3] || '.90,.90,.90,.90,.90,.92').split(',').map(Number), bot = { skill: 1, save: 90, iters: 3 };
+const h = C.TUNE.h.slice(); for (let k = 1; k < 6; k++) h[k] = Math.max(h[k], h[k - 1] * 1.5);
 for (let k = 0; k < 6; k++) {
-  let lo = k ? h[k - 1] * 2 : .8, hi = k ? h[k - 1] * 400 : 6; sim.stopAt = k + 1;
+  let lo = Math.log(k ? h[k - 1] * 1.2 : .1), hi = Math.log(k ? h[k - 1] * 60 : 6), got = 0;
   for (let it = 0; it < 7; it++) {
-    const mid = Math.sqrt(lo * hi); h[k] = mid; let reach = 0, pass = 0, L = 0;
-    for (let i = 0; i < n; i++) { const q = playRun(5000 + i, bot); if (q.gate >= k) reach++; if (q.gate > k) { pass++; L += q.launches; } }
-    const p = pass / Math.max(1, reach); if (p > target) lo = mid; else hi = mid;
-    if (it === 6) console.log('문', k + 1, 'h', mid.toPrecision(3), '통과율', p.toFixed(2), '평균 발진', (L / pass).toFixed(1));
+    const m = (lo + hi) / 2; C.TUNE.h[k] = Math.exp(m); let a = 0, b = 0;
+    for (let i = 0; i < N; i++) { const q = playRun(5000 + i, bot, k + 1); if (q.gate >= k) { a++; if (q.gate > k) b++; } }
+    got = b / Math.max(1, a); if (got > target[k]) lo = m; else hi = m;
   }
-  h[k] = Math.sqrt(lo * hi);
+  h[k] = C.TUNE.h[k] = +Math.exp((lo + hi) / 2).toPrecision(3); console.log('층', k + 1, 'h', h[k], '통과', got.toFixed(2));
 }
-console.log(JSON.stringify(h.map(x => +x.toPrecision(3))));
+console.log(JSON.stringify(h));

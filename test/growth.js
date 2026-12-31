@@ -1,4 +1,6 @@
-const sim = require('./sim.js'); const { C, playRun } = sim;
-const n = +process.argv[2] || 60, by = [];
-for (let i = 0; i < n; i++) { const q = playRun(9000 + i, { skill: 1, save: 100 }); q.log.forEach((l, j) => { (by[j] = by[j] || []).push([l.P, l.g, l.money, l.hold, l.broke]); }); }
-by.slice(0, 16).forEach((a, j) => { const p = a.map(x => x[0]).sort((x, y) => x - y), q = f => p[Math.floor((p.length - 1) * f)], avg = i => a.reduce((s, x) => s + x[i], 0) / a.length; console.log('발진', j + 1, 'n', a.length, 'P10', C.fmt(q(.1)), 'P50', C.fmt(q(.5)), 'P90', C.fmt(q(.9)), '문', (avg(1) + 1).toFixed(1), '캔 돈', avg(2).toFixed(0), '보유', avg(3).toFixed(0), '돌파', avg(4).toFixed(2)); });
+/* 정해진 속도로 문을 통과한다고 치고, 발진마다 배의 힘이 얼마나 자라는지만 본다 */
+const { playRun, C } = require('./sim.js');
+const n = +process.argv[2] || 80, skill = +(process.argv[3] || 1), iters = +(process.argv[4] || 3);
+const pace = [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6]; C.TUNE.h = [.001, .001, .001, .001, .001, .001];
+const rows = []; for (let i = 0; i < n; i++) { const q = playRun(9000 + i, { skill, save: 90, iters, pace }); q.log.forEach((l, j) => (rows[j] = rows[j] || []).push(l)); }
+rows.forEach((r, j) => { const P = r.map(l => l.P).sort((a, b) => a - b), q = p => C.fmt(P[Math.floor(p * (P.length - 1))]).padStart(8), M = r.map(l => l.money).sort((a, b) => a - b); console.log('발진', String(j + 1).padStart(2), '문', r[0].g + 1, '힘 10/25/50/75/90%', q(.1), q(.25), q(.5), q(.75), q(.9), ' 캔 돈', M[M.length >> 1], ' 부품', (r.reduce((a, l) => a + l.n, 0) / r.length).toFixed(1), ' 칸', (r.reduce((a, l) => a + l.cells, 0) / r.length).toFixed(1)); });
