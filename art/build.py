@@ -2,14 +2,25 @@
 import sys, os, glob, json, re
 sys.path.insert(0, os.path.dirname(__file__))
 from px import *
-import parts, world
+import parts, world, bake
 from PIL import Image, ImageDraw, ImageFont
 from fontTools.ttLib import TTFont
 import io
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE)
-SPR = dict(world.S)
+class Im:
+    def __init__(s, im): s.a = np.asarray(im).copy(); s.a[s.a[..., 3] == 0] = 0; s.h, s.w = s.a.shape[:2]
+
+
+KEEP = [n for n in world.S if n[:2] in ('rl', 'fF', 'fE', 'fG', 'fC', 'fM') or n[:4] == 'coin' or n in ('star', 'o2', 'o2e', 'w', 'dot')]
+SPR = {n: world.S[n] for n in KEEP}
+for n, im in bake.SPR.items(): SPR[n] = Im(im)
 for n, q in parts.ART.items(): SPR['p_' + n] = q; SPR['q_' + n] = q.half()
+os.makedirs(ROOT + '/dist', exist_ok=True)
+gr = Image.new('RGB', (1080, 768)); ORDER = ['s0', 's1', 's2', 's3', 's4', 's5', 'c2', 'c5', 'c3', 'b0', 'b1', 'b2', 'b3', 'b4', 'b5']
+for i, n in enumerate(ORDER): gr.paste(bake.GROUND[n].convert('RGB'), (i % 5 * 216, i // 5 * 256))
+gr.quantize(192, dither=0).save(ROOT + '/dist/ground.png', optimize=True)
+open(ROOT + '/src/anch.ts', 'w').write('/* 배 조각이 붙는 자리. art/build.py 가 만든다 */\nconst ANCH: { [k: string]: number[] } = ' + json.dumps({k: list(v) for k, v in bake.ANCH.items()}) + ';\n')
 
 # ---- which characters are needed
 src = ''
@@ -46,7 +57,7 @@ def display_font(idx, size, out):
     cache = {}
     for ch in sorted(set(DISPLAY)):
         if ch not in BHS:
-            print('missing display glyph', ch); continue
+            print('no glyph', ch); continue
         key = id(BHS[ch]); f = cache.setdefault(key, ImageFont.truetype(io.BytesIO(BHS[ch].getvalue()), size))
         im = Image.new('L', (size * 3, size * 3), 0); ImageDraw.Draw(im).text((size, size), ch, 255, font=f)
         adv = round(f.getlength(ch)) + (1 if ch != ' ' else -2); a = np.asarray(im) > 118
@@ -72,6 +83,26 @@ def display_font(idx, size, out):
         glyphs.append((idx, ch, q, x0 - size - o, y0 - size - o, adv))
 
 
+def logo(ch, name, size=84):
+    """One huge sign letter, cut from plate metal and lit from above."""
+    f = ImageFont.truetype(io.BytesIO(BHS[ch].getvalue()), size); im = Image.new('L', (size * 2, size * 2), 0); ImageDraw.Draw(im).text((size // 2, size // 4), ch, 255, font=f); m0 = np.asarray(im) > 118; ys, xs = np.where(m0); m = np.pad(m0[ys.min():ys.max() + 1, xs.min():xs.max() + 1], 7); h, w = m.shape; q = Px(w, h + 3)
+    ero = lambda a, n: a if n == 0 else ero(a & np.roll(a, 1, 0) & np.roll(a, -1, 0) & np.roll(a, 1, 1) & np.roll(a, -1, 1), n - 1)
+    dil = lambda a, n: a if n == 0 else dil(a | np.roll(a, 1, 0) | np.roll(a, -1, 0) | np.roll(a, 1, 1) | np.roll(a, -1, 1), n - 1)
+    rim = dil(m, 3); q.a[3:][rim] = (18, 13, 22, 255); q.a[:h][rim] = (18, 13, 22, 255); d = dil(m, 1); q.a[1:h + 1][d] = (122, 44, 26, 255); q.a[2:h + 2][m] = np.where(True, (90, 28, 22, 255), 0)
+    r = np.random.default_rng(3); body = np.array([(255, 240, 171), (246, 206, 92), (240, 176, 48), (222, 138, 36), (190, 100, 34)])
+    for y in range(h):
+        t = (y - 7) / (h - 14)
+        for x in range(w):
+            if m[y, x]: c = body[int(np.clip(t * 4.2 + ((x + y) % 2) * .35, 0, 4))]; q.a[y, x] = (*c, 255)
+    e1 = ero(m, 1); q.a[:h][m & ~np.roll(m, 1, 0)] = (255, 252, 226, 255); q.a[:h][m & ~e1 & np.roll(m, 1, 0) & ~np.roll(m, -1, 0)] = (138, 62, 26, 255)
+    for _ in range(34):
+        x, y = r.integers(8, w - 8), r.integers(8, h - 8); n = r.integers(2, 6)
+        for i in range(n):
+            if e1[min(h - 1, y + i // 2), min(w - 1, x + i)]: q.a[min(h - 1, y + i // 2), min(w - 1, x + i)] = (168, 88, 30, 255)
+    SPR[name] = q
+
+
+logo('관', 'logo0'); logo('통', 'logo1')
 display_font(2, 17, 1)
 display_font(3, 30, 2)
 
