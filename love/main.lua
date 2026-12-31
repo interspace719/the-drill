@@ -94,7 +94,7 @@ function PF:save(k, v) love.filesystem.write(k .. ".txt", v) end
 local SND, LOOPS = {}, {}
 function PF:play(n, v, r) local p = SND[n]; if not p then return end; local s; for _, q in ipairs(p) do if not q:isPlaying() then s = q; break end end; if not s then if #p < 6 then s = p[1]:clone(); p[#p + 1] = s else s = p[1]; s:stop() end end; s:setVolume(min(1, v * 0.8)); s:setPitch(max(0.05, r)); s:play() end
 function PF:loop(n, v, r) local s = LOOPS[n]; if not s then return end; if v <= 0.002 then if s:isPlaying() then s:stop() end; return end; s:setVolume(min(1, v)); s:setPitch(max(0.05, r)); if not s:isPlaying() then s:play() end end
-function PF:mute(o) love.audio.setVolume(o and 0 or 1) end
+function PF:mute(o) love.audio.setVolume((o or TEST) and 0 or 1) end -- 자동 점검(--test) 중에는 늘 소리를 끈다
 
 local function fit()
   local w, h = lg.getDimensions(); local H = max(360, min(480, floor(216 * h / w / 2 + 0.5) * 2)); sc = min(w / 216, h / H); ox, oy = floor((w - 216 * sc) / 2), floor((h - H * sc) / 2)
@@ -106,7 +106,7 @@ function love.load(arg)
   local shaders = require("shaders"); shMask = lg.newShader(shaders.mask); shGround = lg.newShader(shaders.ground); shComp = lg.newShader(shaders.compose); shFinal = lg.newShader(shaders.final)
   for _, f in ipairs(love.filesystem.getDirectoryItems("wav")) do local n = f:gsub("%.wav$", ""); local s = love.audio.newSource("wav/" .. f, "static"); if n == "drill" or n == "jet" or n == "grind" or n == "wind" then s:setLooping(true); LOOPS[n] = s else SND[n] = { s } end end
   fit(); for _, m in ipairs({ "anch", "core", "fx", "ship", "fly", "shop", "main_game" }) do require(m) end; boot()
-  if arg and arg[1] == "--test" then TEST = require("test") end
+  if arg and arg[1] == "--test" then TEST = require("test"); PF:mute(true) end
 end
 function love.resize() fit() end
 -- 굴을 새기는 일은 계산 중에도 일어나므로, 끝나면 그리던 판을 꼭 되돌린다
