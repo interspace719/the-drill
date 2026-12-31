@@ -83,7 +83,7 @@ const GATES: Gate[] = [
   { name: '턱뼈 문', trait: 'top', text: '맨 윗줄 부품을 물어 절반만 작동' }, { name: '쇳물 문', trait: 'half', text: '더하기가 절반' }, { name: '천장', trait: 'two', text: '발진 기회가 2번뿐' }
 ];
 /* 지층마다 흙 한 칸의 단단함. 자동 플레이로 맞춘 값 */
-const TUNE = { h: [1.1, 6, 55, 820, 42000, 3000000], past: 9, gate: 130 };
+const TUNE = { h: [0.9, 4.8, 42, 600, 29000, 2000000], past: 9, gate: 130 };
 const TRIES = 3;
 const GW = 5, GH = 7;   // 배의 최대 칸
 
@@ -291,7 +291,7 @@ function placeObj(L: Layer, r: Rng, t: number, rad: number, v: number, m: number
 function makeLayer(k: number, seed: number, ore: number, old: boolean): Layer {
   const r = new Rng(seed), len = stratumOf(k).rows * ROW, z = Math.min(k, 6), L: Layer = { k, len, objs: [], caves: [], h: hardOf(k) };
   if (!old) { const c = 1 + Math.floor(len / 900); for (let i = 0; i < c; i++) placeObj(L, r, O_CRATE, 13, 0, 0, 8, 140 + i * 300); }
-  const mons = MON_AT[k % 6], nm = Math.round(len / 105 * (1 + z * 0.05));
+  const mons = MON_AT[k % 6], nm = Math.round(len / 118 * (1 + z * 0.04));
   for (let i = 0; i < nm; i++) { const id = mons[r.i(mons.length)], o = placeObj(L, r, O_MON, MONS[id].r, 0, id, 10, 110); if (o !== undefined) { if (id === 4) o.x = o.dir < 0 ? WORLD_W - 26 : 26; L.caves.push({ x: o.x, y: o.y, rx: MONS[id].r + 12, ry: MONS[id].r * 0.8 + 6 }); } }
   const nr = Math.round(len / 33);
   for (let i = 0; i < nr; i++) { const q = r.f(), s = q < 0.42 ? 0 : q < 0.8 ? 1 : 2, hard = r.f() < 0.16 + z * 0.02; placeObj(L, r, hard ? O_HARD : O_ROCK, STONE_R[s], r.i(3), 0, 4, 60); }
@@ -323,7 +323,7 @@ function oreMoney(s: Run, gem: boolean): number { return (gem ? 10 : 3) + (hasRe
 /* 바닥에서 지금 문까지 뚫는 데 드는 힘의 어림값 */
 function needOf(s: Run, fx: Fx): number {
   let n = s.gateHp * fx.gate;
-  for (let j = 0; j <= s.gate; j++) n += stratumOf(j).rows * 4 * hardOf(j) * (0.80 * fx.soil + 0.24 * fx.rock);
+  for (let j = 0; j <= s.gate; j++) n += stratumOf(j).rows * 4 * hardOf(j) * ((0.88 + 0.05 * s.gate) * fx.soil + 0.27 * fx.rock);
   return Math.round(n);
 }
 

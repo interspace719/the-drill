@@ -59,7 +59,7 @@ function breakObj(o: Obj, by: number, free: boolean): void {
   const y = BASE[by] + o.y; o.alive = false; const k = by % 6;
   if (o.t === O_ROCK || o.t === O_HARD) {
     const big = o.r / 24, hard = o.t === O_HARD; debris(k, o.x, y, Math.round(8 + big * 16), 110 + big * 130, hard); dust(o.x, y, 3 + Math.round(big * 5), 60, WHITE); if (hard) sparks(o.x, y, 14, 330, 0x94d2f4);
-    ring(o.x, y, o.r * 1.5, hard ? 0xcfe8f4 : 0xf6ead0, 0.2); hit(1.5 + big * (hard ? 7 : 4), hard ? 2.4 : 1, 0.018 + big * (hard ? 0.05 : 0.028)); sfx(hard ? 'hard' : 'rock' + rndi(3), 0.4 + big * 0.5, rnd(0.9, 1.12) - big * 0.12);
+    ring(o.x, y, o.r * 1.5, hard ? 0xcfe8f4 : 0xf6ead0, 0.2); hit(1 + big * (hard ? 6 : 3), hard ? 2.4 : 0.4, 0.018 + big * (hard ? 0.05 : 0.028)); sfx(hard ? 'hard' : 'rock' + rndi(3), 0.4 + big * 0.5, rnd(0.9, 1.12) - big * 0.12);
   } else if (o.t === O_ORE || o.t === O_GEM) {
     const g = o.t === O_GEM; V.oreN = V.oreT > 0 ? V.oreN + 1 : 0; V.oreT = 0.9; sparks(o.x, y, g ? 10 : 6, 200, g ? 0x7cc4f0 : 0xffd860); earn(o, oreMoney(RUN, g), o.x, y); sfx(g ? 'gem' : 'ore', 0.5, Math.pow(2, Math.min(14, V.oreN) / 12)); if (C0.fx.plate > 0) { V.P += V.peak * C0.fx.plate; }
   } else if (o.t === O_CRATE) { V.crates++; debris(k, o.x, y, 14, 200, false); sparks(o.x, y, 16, 260, 0xffd860); ring(o.x, y, 30, GOLD, 0.35); pop('부품 상자!', o.x, toSY(y) - 14, 1, GOLD, 1.1, 1); hit(3, 1, 0.05); sfx('crate', 0.8, 1); }
@@ -105,7 +105,7 @@ function pressOver(): void {
   if (V.mode > 2 || V.ch <= 0 || V.t < 0.4) return;
   const o = overdrive(V.P, V.peak, C0.fx.over); V.ch--; V.P += o.gain; V.over = o.label; V.overT = 1; V.boost = o.q > 0.9 ? 1.3 : o.q > 0.5 ? 0.9 : 0.4; V.disp = V.P; if (V.mode === 2) V.mode = V.grind > 0 ? 1 : 0;
   const g = o.q > 0.9; hit(g ? 13 : 5, g ? 6 : 2, g ? 0.12 : 0.04); if (g) blink(0.4, 0xfff0b0); ring(V.x, V.y - 60, g ? 120 : 60, g ? 0xfff3b0 : 0xffa040, 0.4); sparks(V.x, V.y - 90, g ? 50 : 20, 460, 0xffc860); sfx(g ? 'overS' : o.q > 0.3 ? 'overA' : 'overB', 1, 1);
-  pop(o.label, 108, PF.H * 0.30, 2, g ? GOLD : o.q > 0.3 ? CREAM : DIM, 1.2, g ? 1.5 : 1); pop('+' + fmt(o.gain), 108, PF.H * 0.30 + 26, 2, ORANGE, 1.2, 1); SPOTS.push({ x: V.x, y: V.y - 80, r: 170, t: 0, m: 0.6, c: [1.2, 0.9, 0.5] });
+  pop(o.label, 108, PF.H * 0.33, 2, g ? GOLD : o.q > 0.3 ? CREAM : DIM, 1.2, g ? 1.5 : 1); pop('+' + fmt(o.gain), 108, PF.H * 0.33 + 24, 2, ORANGE, 1.2, 1); SPOTS.push({ x: V.x, y: V.y - 80, r: 170, t: 0, m: 0.6, c: [1.2, 0.9, 0.5] });
 }
 function smashGate(): void {
   const j = V.k, gy = BASE[j] + LY[j].len, bonus = breakGate(RUN); V.broke++; V.grind = 0; GA[j].t = 0; PF.stamp(108, gy + 30, 76, 46); V.money += bonus; coin(V.x, toSY(gy), 16, bonus, PF.W - 12, 13);
@@ -115,7 +115,7 @@ function smashGate(): void {
 
 function flyStep(dt: number): void {
   const inx = C0.fx.flip ? 216 - V.tx : V.tx; const slope = V.v * dt;
-  const n = Math.max(1, Math.ceil(slope / 5)), dy = slope / n;
+  if (slope < 0.0001) return; const n = Math.max(1, Math.ceil(slope / 5)), dy = slope / n;
   for (let i = 0; i < n; i++) {
     const L = LY[V.k], top = BASE[V.k] + L.len; const m = dy * 1.15 + 0.12; let dx = clamp(inx - V.x, -m, m);
     let lo = 21, hi = 195; if (V.y > top - 110 && GA[V.k].t >= 0 && V.y < top + GATE_H + 60) { lo = 58; hi = 158; } dx = clamp(V.x + dx, lo, hi) - V.x; if (Math.abs(clamp(V.x, lo, hi) - V.x) > m) dx = V.x < lo ? m * 1.4 : -m * 1.4;
@@ -186,9 +186,9 @@ function drawPad(y0: number): void {
   for (const x of [22, 190]) { PF.rect(x - 3, y - 92, 6, 92, 0x3a2d3a, 1); PF.rect(x - 3, y - 92, 2, 92, 0x5c4857, 1); PF.sprx('glow', x, y - 92, 0, 0.7, 0.7, 0xffc870, 1); PF.nine('btn', x - 6, y - 98, 12, 12, WHITE, 1); }
 }
 function drawHud(): void {
-  const H = PF.H, d = depthOf(V.y), r = V.P / V.peak; PF.text(d + 'm', 7, 5, 2, CREAM, 1, 0); PF.text('최고 ' + Math.max(depthOf(V.topY), 0) + 'm', 8, 25, 0, DIM, 1, 0);
-  const cs = 1 + coinPop * 0.35; PF.sprx('coin0', PF.W - 11, 13, 0, cs, cs, WHITE, 1); PF.text('+' + V.money, PF.W - 19, 6, 1, GOLD, 1, 1); PF.text(gateOf(RUN.gate).name, PF.W - 7, 21, 0, DIM, 1, 1);
-  if (V.k === RUN.gate || V.mode === 1) { const top = BASE[V.k] + LY[V.k].len, near = top - V.y; if (near < PF.H && GA[V.k].t < 0) { const f = clamp(RUN.gateHp / gateHpOf(V.k), 0, 1), y = clamp(toSY(top + GATE_H) - 13, 36, H); PF.nine('slot', 48, y, 120, 10, WHITE, 1); if (f > 0.04) PF.rect(51, y + 3, Math.round(114 * f), 4, 0xe8573c, 1); PF.text(fmt(RUN.gateHp * C0.fx.gate), 108, y - 11, 0, CREAM, 1, 0.5); } }
+  const H = PF.H, d = depthOf(V.y), r = V.P / V.peak; PF.text(d + 'm', 7, 5, 2, CREAM, 1, 0); label(gateOf(RUN.gate).name + '까지', 8, 25, 0, 0xd8c4c0, 1, 0);
+  const cs = 1 + coinPop * 0.35; PF.sprx('coin0', PF.W - 11, 13, 0, cs, cs, WHITE, 1); label('+' + V.money, PF.W - 19, 6, 1, GOLD, 1, 1);
+  if (V.k === RUN.gate || V.mode === 1) { const top = BASE[V.k] + LY[V.k].len, near = top - V.y; if (near < PF.H && GA[V.k].t < 0) { const f = clamp(RUN.gateHp / gateHpOf(V.k), 0, 1), y = clamp(toSY(top + GATE_H) - 13, 36, H); PF.nine('slot', 48, y, 120, 10, WHITE, 1); if (f > 0.04) PF.rect(51, y + 3, Math.round(114 * f), 4, 0xe8573c, 1); label(fmt(RUN.gateHp * C0.fx.gate), 108, y - 12, 0, CREAM, 1, 0.5); } }
   if (V.nameT < 1.8 && V.mode < 3) { const a = V.nameT < 0.2 ? V.nameT * 5 : V.nameT > 1.4 ? (1.8 - V.nameT) * 2.5 : 1; PF.text(V.name, 108, H * 0.17, 2, CREAM, a, 0.5); }
   if (V.mode < 4 || V.mode === 6) {
     const y = H - 50, low = V.ch > 0 && r < 0.17, sc = 1 + V.hurt * 0.12 + (low ? 0.06 * Math.sin(clockT * 22) : 0), t = fmt(Math.ceil(V.disp)), c = r < 0.07 ? RED : V.boost > 0 && V.overT > 0 ? 0xfff3b0 : GOLD, w = PF.width(t, 3), fit = Math.min(1, 124 / Math.max(1, w)); PF.textx(t, 9 + w * fit * sc / 2, y + 15, 3, sc * fit, 0, c, 1);

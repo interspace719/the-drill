@@ -19,10 +19,10 @@ void main(){
 /* 빛: 배의 불빛과 터지는 빛만큼만 밝다. 단계가 지는 도트식 그라데이션 */
 const COMPOSE_GLSL = `varying vec2 v; uniform sampler2D uS; uniform vec4 uL[16], uK[16], uR; uniform vec3 uAmb, uCone;
 float B(vec2 p){ vec2 a = mod(p, 2.), b = mod(floor(p / 2.), 2.); return (mod(a.x * 2. + a.y * 3., 4.) * 4. + mod(b.x * 2. + b.y * 3., 4.)) / 16.; }
-void main(){ vec2 p = floor(gl_FragCoord.xy); vec2 q = vec2(p.x, uR.y - 1. - p.y); vec3 l = uAmb; q -= uR.zw * 0.;
+void main(){ vec2 p = floor(gl_FragCoord.xy); vec2 q = vec2(p.x, uR.y - 1. - p.y); vec3 l = vec3(0.);
   for (int i = 0; i < 16; i++) { if (uL[i].w < .5) break; float d = max(0., 1. - length(q - uL[i].xy) / uL[i].z); l += uK[i].rgb * d * d * 1.5; }
   if (uCone.z > 0.) { vec2 d = q - uCone.xy; float r = length(d), a = abs(atan(d.x, -d.y)); l += vec3(1., .86, .62) * uCone.z * clamp(1.2 - a / .62, 0., 1.) * clamp(1.05 - r / 190., 0., 1.); }
-  l = floor(l * 9. + B(p) * .85) / 9.; vec2 s = (clamp(p + vec2(uR.z, uR.w), vec2(0.), uR.xy - 1.) + .5) / uR.xy; gl_FragColor = vec4(min(texture2D(uS, s).rgb * min(l, vec3(1.7)), 1.), 1.); }`;
+  l = uAmb + floor(l * 9. + B(p) * .85) / 9.; vec2 s = (clamp(p + vec2(uR.z, uR.w), vec2(0.), uR.xy - 1.) + .5) / uR.xy; gl_FragColor = vec4(min(texture2D(uS, s).rgb * min(l, vec3(1.7)), 1.), 1.); }`;
 /* 마무리: 도트 크기로 또렷하게 키우고, 아주 옅은 가로줄과 가장자리 어둠 */
 const FINAL_GLSL = `varying vec2 v; uniform sampler2D uS; uniform vec4 uR, uF; uniform float uX;
 vec3 S(vec2 u){ vec2 t = u * uR.xy, f = fract(t - .5), k = uR.zw / uR.xy; f = clamp((f - .5) * k + .5, 0., 1.); return texture2D(uS, (floor(t - .5) + .5 + f) / uR.xy).rgb; }

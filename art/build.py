@@ -49,18 +49,18 @@ BHS = {}
 for p in glob.glob(ROOT + '/fonts/bhs/*.woff2'):
     t = TTFont(p); cm = t.getBestCmap(); t.flavor = None; b = io.BytesIO(); t.save(b)
     for c in cm:
-        if chr(c) in DISPLAY: BHS.setdefault(chr(c), b)
+        if chr(c) in DISPLAY or chr(c) in chars: BHS.setdefault(chr(c), b)
 
 
-def display_font(idx, size, out):
+def display_font(idx, size, out, want=None):
     """Heavy signage letters cut to pixels: lit top, shaded foot, dark rim. Grey so that they can be tinted."""
     cache = {}
-    for ch in sorted(set(DISPLAY)):
+    for ch in sorted(set(want or DISPLAY)):
         if ch not in BHS:
             print('no glyph', ch); continue
         key = id(BHS[ch]); f = cache.setdefault(key, ImageFont.truetype(io.BytesIO(BHS[ch].getvalue()), size))
         im = Image.new('L', (size * 3, size * 3), 0); ImageDraw.Draw(im).text((size, size), ch, 255, font=f)
-        adv = round(f.getlength(ch)) + (1 if ch != ' ' else -2); a = np.asarray(im) > 118
+        adv = round(f.getlength(ch)) + (1 if ch != ' ' else -2); a = np.asarray(im) > (168 if ch in '억책벽역' and size > 20 else 128)
         ys, xs = np.where(a)
         if len(ys) == 0: glyphs.append((idx, ch, None, 0, 0, adv)); continue
         x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1; m = a[y0:y1, x0:x1]; h, w = m.shape; o = out
@@ -103,7 +103,7 @@ def logo(ch, name, size=84):
 
 
 logo('관', 'logo0'); logo('통', 'logo1')
-display_font(2, 17, 1)
+display_font(2, 17, 1, DISPLAY + ''.join(c for c in chars if '가' <= c <= '힣'))
 display_font(3, 30, 2)
 
 # ---- pack

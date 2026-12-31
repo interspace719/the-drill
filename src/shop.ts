@@ -29,7 +29,9 @@ function drawPart(id: string, star: number, rot: number, cx: number, cy: number,
 /* 상점 칸에서는 긴 부품을 세워서 보여준다 */
 function cardRot(id: string): number { return PARTS[id].w > 2 ? 1 : 0; }
 
-function enterShop(): void { SCR = 'shop'; S.t = 0; S.sel = 0; S.selShop = -1; refresh(); S.dispP = 0; S.moneyShown = R0.money; D.on = false; openShop(R0); PF.loop('drill', 0, 1); PF.loop('jet', 0, 1); PF.loop('grind', 0, 1); PF.loop('wind', 0, 1); }
+/* 멈춘 화면 뒤에 깔 땅: 작은 굴 몇 개만 */
+function still(): void { PF.band(0, 1000); const a = [[20, 230, 34, 20], [190, 330, 40, 24], [150, 470, 30, 17], [40, 560, 44, 22], [200, 600, 26, 18]]; for (const c of a) PF.stamp(c[0], c[1], c[2], c[3]); }
+function enterShop(): void { SCR = 'shop'; still(); S.t = 0; S.sel = 0; S.selShop = -1; refresh(); S.dispP = 0; S.moneyShown = R0.money; D.on = false; openShop(R0); PF.loop('drill', 0, 1); PF.loop('jet', 0, 1); PF.loop('grind', 0, 1); PF.loop('wind', 0, 1); }
 function afterChange(): void { const old = CC.P; refresh(); if (CC.P !== old) { S.punch = 1; sfx(CC.P > old ? 'tick' : 'drop', 0.4, CC.P > old ? 1.3 : 0.8); } doMerge(); }
 function doMerge(): void { const m = mergeAll(R0); if (m.length === 0) return; for (const p of m) { popPart(p.uid); S.glowUid = p.uid; S.glowT = 1; const q = centerOf(p); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28; SP.push({ x: q[0], y: q[1], vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, t: 0, c: i % 2 === 0 ? GOLD : 0xfff3b0 }); } pop('별 ' + p.star + '개!', q[0], q[1] - 16, 1, GOLD, 1.2, 1.1); } sfx('merge', 0.9, 1); hit(4, 2, 0.05); refresh(); S.punch = 1; }
 interface UiSpark { x: number; y: number; vx: number; vy: number; t: number; c: number; }
@@ -178,7 +180,8 @@ function drawDrag(L: Lay): void {
 }
 function hintShop(L: Lay): void {
   if (HINTS >= 2 || D.on || SCR !== 'shop') return; const b = Math.round(Math.sin(S.t * 5) * 2);
-  if (HINTS === 0) { PF.nine('btn', 30, L.shop - 24 + b, 156, 19, WHITE, 1); PF.text('부품을 끌어서 칸에 놓기', 108, L.shop - 20 + b, 0, INK, 1, 0.5); if (R0.ship.length > 1) HINTS = 1; }
+  if (HINTS === 0) { PF.nine('btn', L.gx + 3, L.gy + 108 + b, 94, 30, WHITE, 1); PF.text('부품을 끌어서', L.gx + 50, L.gy + 113 + b, 0, INK, 1, 0.5); PF.text('칸에 놓기', L.gx + 50, L.gy + 124 + b, 0, INK, 1, 0.5); if (R0.ship.length > 1) HINTS = 1;
+    if (S.t > 0.8) { let i = 0; while (i < 3 && R0.shop[i].sold) i++; const u = easeOut(clamp(((S.t * 0.6) % 1) * 1.5, 0, 1)), id = R0.shop[i].id, x = lerp(30 + i * 52, L.gx + 50, u), y = lerp(L.shop + 30, L.gy + 24, u); drawPart(id, 1, cardRot(id), x, y, true, 1, 0.75, WHITE); PF.sprx('puff2', x + 6, y + 12, 0, 1, 1, 0xffffff, 0.9); } }
   else if (R0.money < 30) { PF.nine('btn', 88, L.btn - 22 + b, 112, 18, WHITE, 1); PF.text('다 됐으면 발진', 144, L.btn - 18 + b, 0, INK, 1, 0.5); }
 }
 /* 조립장 배경: 땅 단면과 작업등 */
@@ -202,7 +205,7 @@ function stepIgnite(rdt: number): void {
     const s = IC.steps[IG.i], n = IG.i, L = lay(); IG.P = s.to; let x = 162, y = 80, c = CREAM; const p = s.uid > 0 ? partOf(s.uid) : undefined;
     if (p !== undefined) { const q = centerOf(p); x = q[0]; y = q[1]; c = FCOL[PARTS[p.id].f]; IG.lit['u' + p.uid] = 1; popPart(p.uid); } else { c = s.kind === 'mixed' ? CREAM : FCOL[s.kind]; pop(s.kind === 'mixed' ? '잡동사니' : FAM[s.kind].name + ' 시너지', L.rx, 78, 1, c, 0.9, 1); }
     if (s.kind === 'add') { IG.add = s.to; IG.big = 1.15; pop('+' + fmt(s.v), x, y - 8, 1, c, 0.7, 1.1); burst(x, y, 5, 90, c); sfx('add', 0.55, Math.pow(2, Math.min(24, n) / 12)); hit(0.8, 0, 0); IG.wait = Math.max(0.05, 0.17 * Math.pow(0.93, n)); }
-    else { IG.mul *= s.v; const b = clamp(log2(s.v), 0.3, 3); IG.big = 1.25 + b * 0.2; pop('×' + fmtMul(s.v), x, y - 8, 2, c, 0.95, 1 + b * 0.18); burst(x, y, 10 + Math.round(b * 8), 150 + b * 60, c); sfx('mul', 0.6 + b * 0.13, 0.85 + Math.min(1, n * 0.03)); hit(2 + b * 2, 1 + b, 0.02); IG.wait = Math.max(0.09, 0.27 * Math.pow(0.95, n)); }
+    else { IG.mul *= s.v; const b = clamp(log2(s.v), 0.3, 3); IG.big = 1.25 + b * 0.2; pop('×' + fmtMul(s.v), x, y - 8, 2, c, 0.62, 1 + b * 0.18); burst(x, y, 10 + Math.round(b * 8), 150 + b * 60, c); sfx('mul', 0.6 + b * 0.13, 0.85 + Math.min(1, n * 0.03)); hit(2 + b * 2, 0.5 + b * 0.5, 0.02); IG.wait = Math.max(0.09, 0.27 * Math.pow(0.95, n)); }
     IG.i++;
   } else if (IG.phase === 1) { hit(1 + IG.t * 5, 0, 0); if (IG.t > 0.55) { IG.phase = 2; IG.t = 0; sfx('launch', 0.9, 1.1); hit(9, 4, 0); blink(0.3, 0xffc070); } }
   else { IG.vy += 2600 * dt; IG.y += IG.vy * dt; if (IG.y > PF.H + 60) { SCR = 'fly'; startFly(R0, IC); } }

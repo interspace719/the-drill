@@ -70,7 +70,10 @@ interface Pop { s: string; x: number; y: number; vy: number; t: number; m: numbe
 let POPS: Pop[] = [];
 function pop(s: string, x: number, y: number, f: number, c: number, m: number, sc: number): void { POPS.push({ s, x, y, vy: -26, t: 0, m, f, c, sc }); if (POPS.length > 26) POPS.splice(0, 1); }
 function stepPops(dt: number): void { let j = 0; for (let i = 0; i < POPS.length; i++) { const p = POPS[i]; p.t += dt; p.y += p.vy * dt; p.vy *= 1 - 3 * dt; if (p.t < p.m) { POPS[j] = p; j++; } } if (j < POPS.length) POPS.splice(j, POPS.length - j); }
-function drawPops(): void { for (const p of POPS) { const u = p.t / p.m, s = p.sc * (p.t < 0.14 ? 0.4 + 0.9 * easeOut(p.t / 0.14) : p.t < 0.22 ? lerp(1.3, 1, (p.t - 0.14) / 0.08) : 1); PF.textx(p.s, Math.round(p.x), Math.round(p.y), p.f, s, 0, p.c, u > 0.75 ? (1 - u) * 4 : 1); } }
+function drawPops(): void { for (const p of POPS) { const u = p.t / p.m, s = p.sc * (p.t < 0.14 ? 0.4 + 0.9 * easeOut(p.t / 0.14) : p.t < 0.22 ? lerp(1.3, 1, (p.t - 0.14) / 0.08) : 1); const a = u > 0.75 ? (1 - u) * 4 : 1; if (p.f < 2) shadowx(p.s, Math.round(p.x), Math.round(p.y), p.f, s, a); PF.textx(p.s, Math.round(p.x), Math.round(p.y), p.f, s, 0, p.c, a); } }
+function shadowx(s: string, x: number, y: number, f: number, sc: number, a: number): void { for (let i = 0; i < 4; i++) PF.textx(s, x + (i === 0 ? -1 : i === 1 ? 1 : 0), y + (i === 2 ? -1 : i === 3 ? 1 : 0), f, sc, 0, INK, a); }
+/* 땅 위에 얹는 작은 글자: 어두운 테두리를 둘러 읽히게 한다 */
+function label(s: string, x: number, y: number, f: number, c: number, a: number, al: number): void { for (let i = 0; i < 8; i++) PF.text(s, x + [-1, 1, 0, 0, -1, 1, -1, 1][i], y + [0, 0, -1, 1, -1, -1, 1, 1][i], f, INK, a, al); PF.text(s, x, y, f, c, a, al); }
 
 /* ---------- 돈이 날아가는 동전 ---------- 화면 좌표 */
 interface Coin { x: number; y: number; vx: number; vy: number; t: number; v: number; tx: number; ty: number; }
@@ -89,7 +92,7 @@ function drawCoins(): void { for (const c of COINS) PF.sprx('coin' + (Math.floor
 
 /* ---------- 화면 흔들림, 번쩍임, 멈칫 ---------- */
 let shake = 0, split = 0, flash = 0, flashC = WHITE, freeze = 0, clockT = 0;
-function hit(sh: number, sp: number, fz: number): void { shake = Math.max(shake, sh); split = Math.max(split, sp); freeze = Math.max(freeze, fz); }
+function hit(sh: number, sp: number, fz: number): void { shake = Math.max(shake, sh); split = Math.max(split, sp * 0.45); freeze = Math.max(freeze, fz); }
 function blink(a: number, c: number): void { flash = Math.max(flash, a); flashC = c; }
 function stepFeel(dt: number): void { shake = Math.max(0, shake - dt * (8 + shake * 5)); split = Math.max(0, split - dt * (3 + split * 5)); flash = Math.max(0, flash - dt * 3.4); }
 const lastPlay: { [k: string]: number } = {};

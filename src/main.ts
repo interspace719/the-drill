@@ -13,7 +13,7 @@ function rankOf(p: number): number { return Math.min(RANKS.length - 1, Math.floo
 
 function boot(): void { loadSave(); toTitle(); }
 function toTitle(): void { const r = newRun(Math.floor(Math.random() * 1e9), []); DEMO = true; r.gateHp = 1; startFly(r, calc(r, true)); V.P = 1e15; V.peak = 1e15; const l: Look = { fire: false, volt: false, saw: false, curse: false, gold: false }; LOOK = l; SCR = 'title'; TT = 0; POPS = []; COINS = []; }
-function startRun(): void { DEMO = false; RUNS++; R0 = newRun(Math.floor(Math.random() * 1e9) + RUNS, lockedNow()); RUNK = 0; POPS = []; COINS = []; H0.fromEnd = false; lookWas = ''; saveAll(); if (!SEEN) { SCR = 'intro'; TT = 0; } else enterShop(); }
+function startRun(): void { DEMO = false; RUNS++; R0 = newRun(Math.floor(Math.random() * 1e9) + RUNS, lockedNow()); RUNK = 0; POPS = []; COINS = []; H0.fromEnd = false; lookWas = ''; saveAll(); if (!SEEN) { SCR = 'intro'; TT = 0; still(); } else enterShop(); }
 const STORY: string[] = ['지하 마을. 인구 43명. 하늘은 없다.', '천장 위에 뭐가 있냐고 물으면\n어른들은 밥이나 먹으라고 했다.', '밥은 먹었다.\n그래도 궁금했다.', '고철을 모아 배를 만들었다.\n앞에 드릴을 달았다.'];
 let storyI = 0;
 
@@ -29,13 +29,13 @@ function landed(): void {
 function give(id: string): void { if (!gainPart(R0, id)) { const p = mkPart(R0, id, 1); if (!autoSpot(p)) R0.money += sellPrice(R0, p); } mergeAll(R0); }
 function nextAfterHaul(): void {
   famTip = '';
-  if (H0.relics > 0) { H0.relics--; H0.picks = relicsFor(R0); SCR = 'relic'; TT = 0; sfx('open', 0.6, 1); return; }
+  if (H0.relics > 0) { H0.relics--; H0.picks = relicsFor(R0); SCR = 'relic'; TT = 0; still(); sfx('open', 0.6, 1); return; }
   if (R0.over) { gameOver(false); return; }
-  if (H0.loot) { H0.loot = false; H0.picks = lootFor(R0, V.k); SCR = 'loot'; TT = 0; sfx('open', 0.6, 1.2); return; }
+  if (H0.loot) { H0.loot = false; H0.picks = lootFor(R0, V.k); SCR = 'loot'; TT = 0; still(); sfx('open', 0.6, 1.2); return; }
   enterShop();
 }
 function gameOver(won: boolean): void {
-  const g = R0.gate, tier = rankOf(RP); H0.rp0 = RP; const base = [-14, 2, 14, 26, 40, 56, 90][Math.min(6, g)] - tier * 7 + Math.max(0, g - 6) * 15; H0.dRP = Math.max(-RP, tier === 0 ? Math.max(4, base) : base); RP += H0.dRP; if (won) CLEARS++; SCR = won ? 'end' : 'over'; TT = 0; saveAll(); sfx(won ? 'open' : 'power', 0.9, 1);
+  const g = R0.gate, tier = rankOf(RP); H0.rp0 = RP; const base = [-14, 2, 14, 26, 40, 56, 90][Math.min(6, g)] - tier * 7 + Math.max(0, g - 6) * 15; H0.dRP = Math.max(-RP, tier === 0 ? Math.max(4, base) : base); RP += H0.dRP; if (won) CLEARS++; SCR = won ? 'end' : 'over'; TT = 0; still(); saveAll(); sfx(won ? 'open' : 'power', 0.9, 1);
 }
 
 /* ---------- 입력 ---------- */
@@ -67,7 +67,7 @@ function tap(id: string, x: number, y: number): void {
 /* ---------- 한 박자 ---------- */
 function tick(dt0: number): void {
   const dt = Math.min(0.05, dt0); clockT += dt; TT += dt; stepFeel(dt); if (freeze > 0) { freeze -= dt; return; }
-  if (SCR === 'title') { V.tx = 108 + 44 * Math.sin(TT * 0.8); V.P = 1e15; updateFly(dt); stepGrains(dt); POPS = []; COINS = []; if (V.y > 9000) toTitle(); }
+  if (SCR === 'title') { V.tx = 108 + 9 * Math.sin(TT * 0.9); V.P = 1e15; updateFly(dt); shake = 0; split = 0; flash = 0; freeze = 0; stepGrains(dt); POPS = []; COINS = []; if (V.y > 9000) toTitle(); }
   else if (SCR === 'intro') { stepPops(dt); }
   else if (SCR === 'shop') stepShop(dt); else if (SCR === 'ignite') stepIgnite(dt);
   else if (SCR === 'fly') { if (keys['left']) V.tx = clamp(V.x - 50, 21, 195); if (keys['right']) V.tx = clamp(V.x + 50, 21, 195); if (C0.fx.flip && (keys['left'] || keys['right'])) V.tx = 216 - V.x + (keys['left'] ? -50 : 50); updateFly(dt); stepGrains(dt * V.slow); stepPops(dt); stepCoins(dt); if (V.mode === 5 && V.mt > 0.6) landed(); if (V.mode === 6 && V.mt > 1.5) { const d = depthOf(V.topY); R0.bestM = Math.max(R0.bestM, 1000); BEST = Math.max(BEST, d, 1000); R0.money += V.money; for (let i = 0; i < V.crates; i++) give(lootFor(R0, 5)[0]); H0.relics = V.broke; while (OPENED < UNLOCKS.length) OPENED++; RUNK = 5; loopsOff(); gameOver(true); } }
@@ -87,7 +87,7 @@ function draw(): void {
 }
 function hintFly(): void {
   const b = Math.round(Math.sin(clockT * 6) * 2);
-  if (HINTS === 2 && V.t > 0.3 && V.mode === 0) { PF.nine('btn', 38 + b * 2, PF.H * 0.62, 140, 20, WHITE, 1); PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.62 + 4, 0, INK, 1, 0.5); }
+  if (HINTS === 2 && V.t > 0.3 && V.mode === 0) { PF.nine('btn', 38 + b * 2, PF.H * 0.74, 140, 20, WHITE, 1); PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
   if (HINTS === 3 && V.ch > 0 && V.P / V.peak < 0.4 && V.mode < 3) { const now = V.P / V.peak < 0.07; PF.nine('btn', 64, PF.H - 82 + b, 148, 20, WHITE, 1); PF.text(now ? '지금 누르기!' : '힘이 바닥날 때 누르기', 138, PF.H - 78 + b, 0, INK, 1, 0.5); }
   if (HINTS === 3 && V.overT > 0) { HINTS = 4; saveAll(); }
 }
@@ -105,16 +105,16 @@ function village(y0: number): void {
   PF.rect(0, y0, 216, PF.H, 0x120d16, 1);
 }
 function drawIntro(): void {
-  const H = PF.H, y0 = Math.floor(H * 0.62); cavern(0.26); village(y0); if (storyI >= 3) { const l: Look = { fire: false, volt: false, saw: false, curse: false, gold: false }; drawShip(l, 108, y0 - 104, 0, 1, TT * 0.4, 0, TT); PF.light(108, y0 - 70, 90, 0.9, 0.75, 0.5); } compose();
+  const H = PF.H, y0 = Math.floor(H * 0.62); cavern(0.42); village(y0); if (storyI >= 3) { const l: Look = { fire: false, volt: false, saw: false, curse: false, gold: false }; drawShip(l, 108, y0 - 104, 0, 1, TT * 0.4, 0, TT); PF.light(108, y0 - 70, 90, 0.9, 0.75, 0.5); } compose();
   const ls = STORY[storyI].split('\n'); for (let i = 0; i < ls.length; i++) PF.text(ls[i], 108, y0 + 34 + i * 19, 1, CREAM, clamp(TT * 2.5 - i * 0.7, 0, 1), 0.5); PF.text('눌러서 계속', 108, H - 24, 0, DIM, 0.6 + 0.4 * Math.sin(clockT * 4), 0.5); const dy = button('skip', 160, 6, 50, 17, 'btng', true); PF.text('건너뛰기', 185, 9 + dy, 0, CREAM, 1, 0.5);
 }
 const QUIP: string[] = ['천장은 생각보다 두꺼웠다.', '마을에서는 저녁이 식고 있었다.', '위에서 뭔가 떨어졌다. 나였다.', '바닥이 제일 익숙하다.', '드릴은 멀쩡하다. 자존심이 문제다.', '어른들은 그럴 줄 알았다고 했다.'];
 const GQ: string[] = ['문이 있다는 건\n누가 잠갔다는 뜻이다.', '이 문도 밖에서 잠겨 있었다.', '자석은 고철을 좋아한다.\n우리 배도 고철이다.', '안쪽에 손톱자국이 있다.', '위에서 잠갔다.\n확실하다.', '빛이 샌다.'];
 function drawHaul(): void {
-  const H = PF.H, n = H0.lines.length, extra = (H0.unlocked !== '' ? 30 : 0) + (H0.crate.length > 0 ? 34 : 0), h = 50 + n * 15 + extra, y = Math.max(20, Math.floor(H * 0.5 - h / 2) - 10); PF.nine('pnl', 18, y, 180, h, WHITE, 1);
+  const H = PF.H, n = H0.lines.length, extra = (H0.unlocked !== '' ? 30 : 0) + (H0.crate.length > 0 ? 4 + H0.crate.length * 14 : 0), h = 50 + n * 15 + extra, y = Math.max(20, Math.floor(H * 0.5 - h / 2) - 10); PF.nine('pnl', 18, y, 180, h, WHITE, 1);
   const q = V.broke > 0 ? GQ[Math.min(5, R0.gate - 1)].split('\n') : [QUIP[(R0.launches * 7 + RUNS) % QUIP.length]]; for (let i = 0; i < q.length; i++) PF.text(q[i], 108, y + 9 + i * 12, 0, V.broke > 0 ? 0xffd9a0 : DIM, 1, 0.5); const y1 = y + 16 + q.length * 12;
   for (let i = 0; i < Math.min(n, H0.n); i++) { const l = H0.lines[i]; PF.text(l.s, 32, y1 + i * 15, 0, CREAM, 1, 0); PF.text(l.v, 184, y1 - 2 + i * 15, 1, l.c, 1, 1); }
-  let yy = y1 + n * 15 + 2; if (H0.n >= n) { if (H0.crate.length > 0) { PF.text('상자에서', 32, yy + 10, 0, CREAM, 1, 0); for (let i = 0; i < H0.crate.length; i++) drawPart(H0.crate[i], 1, 0, 176 - i * 34, yy + 15, false, 1, 1, WHITE); yy += 34; } if (H0.unlocked !== '') { PF.text('새 부품이 상점에 나옴', 32, yy + 4, 0, SKY, 1, 0); PF.text(PARTS[H0.unlocked].name, 184, yy + 16, 1, FCOL[PARTS[H0.unlocked].f], 1, 1); }
+  let yy = y1 + n * 15 + 2; if (H0.n >= n) { if (H0.crate.length > 0) { PF.text('상자에서', 32, yy + 2, 0, CREAM, 1, 0); for (let i = 0; i < H0.crate.length; i++) PF.text(PARTS[H0.crate[i]].name, 184, yy + i * 14, 1, FCOL[PARTS[H0.crate[i]].f], 1, 1); yy += 4 + H0.crate.length * 14; } if (H0.unlocked !== '') { PF.text('새 부품이 상점에 나옴', 32, yy + 4, 0, SKY, 1, 0); PF.text(PARTS[H0.unlocked].name, 184, yy + 16, 1, FCOL[PARTS[H0.unlocked].f], 1, 1); }
     PF.text(R0.over ? '산소가 떨어졌다' : '산소 ' + R0.tries + '통 남음', 108, y + h + 8, 1, R0.over ? RED : CREAM, 1, 0.5); PF.text('눌러서 계속', 108, y + h + 25, 0, DIM, 0.6 + 0.4 * Math.sin(clockT * 5), 0.5); } drawCoins();
 }
 function drawLoot(): void {
