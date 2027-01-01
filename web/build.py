@@ -3,7 +3,7 @@ import os, base64, json
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); O = R + '/dist/web'; os.makedirs(O, exist_ok=True); rd = lambda p: open(R + '/' + p, encoding='utf8').read(); b = lambda p: base64.b64encode(open(R + '/' + p, 'rb').read()).decode()
 snd = {f[:-4]: b('audio/wav/' + f) for f in sorted(os.listdir(R + '/audio/wav'))}
 open(O + '/assets.js', 'w', encoding='utf8').write('/* 그림과 소리. art/build.py, audio/make.py 가 만든 것을 글자로 담음 */\n' + rd('dist/atlas.js') + 'const ATLAS_PNG="data:image/png;base64,' + b('dist/atlas.png') + '";\nconst GROUND_PNG="data:image/png;base64,' + b('dist/ground.png') + '";\nconst SFX=' + json.dumps(snd) + ';\n')
-if os.path.exists(R + '/audio/music/m0.mp3'): open(O + '/music.js', 'w', encoding='utf8').write('/* 배경 음악 세 겹. audio/music.py 가 만든 것을 글자로 담음 */\nwindow.MUSIC=' + json.dumps(dict(len=64.0, src=[b(f'audio/music/m{i}.mp3') for i in range(3)])) + ';\n')
+if os.path.exists(R + '/audio/music/m0.mp3'): open(O + '/music.js', 'w', encoding='utf8').write('/* 배경 음악 세 겹. audio/music.py 가 만든 것을 글자로 담음 */\nwindow.MUSIC=' + json.dumps(dict(len=float(rd('audio/music/len.txt')), src=[b(f'audio/music/m{i}.mp3') for i in range(3)])) + ';\n')
 code = '\n'.join(rd(p) for p in ['web/shaders.js', 'js/anch.js', 'js/core.js', 'js/fx.js', 'js/ship.js', 'js/fly.js', 'js/shop.js', 'js/main.js', 'web/pf.js'])
 html = f'''<!DOCTYPE html>
 <html lang="ko">
