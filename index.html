@@ -1122,7 +1122,7 @@ function bigBtn(id, x, y, w, s, st) { const dy = button(id, x, y, w, 30, st, tru
 function musBtn(x, y) { const dy = button('music', x, y, 43, 16, 'btng', true); PF.text(MUSOFF ? '음악 끔' : '음악 켬', x + 22, y + 3 + dy, 0, MUSOFF ? DIM : CREAM, 1, 0.5); }
 /* 장면마다 음악의 겹을 고른다 */
 function bgm() {
-    if (MUSOFF) { PF.music(0, 0, 0, 9000); return; } const k = 0.5;
+    if (MUSOFF) { PF.music(0, 0, 0, 9000); return; } const k = 0.58;
     if (SCR === 'fly') { if (V.mode < 2) PF.music(0.62 * k, 0.72 * k, V.bo || V.rush ? 0.95 * k : 0, 12000); else if (V.mode === 6) PF.music(0.8 * k, 0.7 * k, 0.8 * k, 12000); else PF.music(0.6 * k, 0, 0, 500); }
     else if (SCR === 'ignite') PF.music(0.5 * k, 0.5 * k, 0, 2600); else if (SCR === 'over') PF.music(0.6 * k, 0, 0, 600); else if (SCR === 'end') PF.music(0.85 * k, 0.5 * k, 0, 12000); else if (SCR === 'shop' && REV.hush > 0) PF.music(0.35 * k, 0, 0, 350); else PF.music(0.85 * k, 0, 0, SCR === 'title' || SCR === 'intro' ? 2400 : 8000);
 }
