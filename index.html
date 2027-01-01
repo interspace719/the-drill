@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>The DRILL 개조 시험판</title>
+<meta name="claude:search" content="지하에서 드릴선을 조립해 천장을 뚫고 올라가는 솔로 도트 게임. The DRILL 개조 시험판. 모양이 제각각인 부품을 72칸 배에 퍼즐처럼 끼워 별과 짝 조합을 맞추고, 넓은 땅을 좌우로 조종해 바위를 갈아 돈을 벌고 문 3개를 부숴 지상으로 나간다. 마지막 연료는 부스트로 몇 배를 가고, 착륙하면 부품별 성적표를 본다. 커다란 코어 부품 둘레에 작은 보조 부품을 끼우고 전설 부품을 노린다. 확장 칸을 사서 배를 넓히는 백팩식 로그라이크.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<style>
+html, body { height: 100%; margin: 0; background: #0b080d; overflow: hidden; overscroll-behavior: none; }
+body { display: flex; align-items: center; justify-content: center; }
+#c { display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; image-rendering: auto; }
+#msg { position: fixed; color: #d8c4b4; font: 15px sans-serif; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="msg">불러오는 중</div>
+<script src="assets.js"></script>
+<script>
+/* 땅: 깎인 깊이(uM)로 굴을 그린다. 지층마다 깎이는 모습이 다르다 */
+const GROUND_GLSL = `varying vec2 v; uniform sampler2D uG, uM; uniform vec4 uA, uB; uniform vec2 uC; uniform float uV;
+float F(vec2 w){ return (texture2D(uM, vec2((clamp(w.x, 0., 431.) + .5) / 432., (mod(w.y, 1024.) + .5) / 1024.)).r - .5) * 64.; }
+vec3 T(float i, vec2 w){ float c = mod(i, 5.), r = floor(i / 5.); return texture2D(uG, (vec2(c * 216. + clamp(w.x < 216. ? w.x : 431. - w.x, 0., 215.), r * 256. + 255. - mod(w.y, 256.)) + .5) / vec2(1080., 768.)).rgb; }
+float N(vec2 w){ return 1.1 * sin(w.x * .23 + w.y * .17) + .8 * sin(w.y * .41 - w.x * .13) + .5 * sin(w.x * .61 + w.y * .07); }
+void main(){
+  vec2 p = floor(gl_FragCoord.xy), w = vec2(p.x + uV, p.y + uA.x); float k = w.y < uA.z ? uB.z : uB.w; vec2 tip = uB.xy; vec3 c = T(k, w); bool rock = k == 2. || k == 5., sand = k == 3., hot = k == 4.;
+  float f0 = F(w), f = f0 + N(w) * .55, near = 0.; if (w.y < 0. && w.y < -112.) f = -20.;
+  if (rock) { vec3 cr = T(k == 2. ? 6. : 7., w); f += (dot(c, vec3(.33)) - .32) * 5.; float dt = length((w - tip) * vec2(1., .95)); near = max(clamp(1.15 - dt / 78., 0., 1.) * uC.x, clamp(1. + f0 / 15., 0., 1.) * .8); if (near > .30 + .16 * sin(w.x * .5) * sin(w.y * .37)) c = cr; }
+  if (f <= 0.) { float d = -f, lit = F(w + vec2(-2., 2.)) - f0;
+    if (sand) { if (d < 2.6) c = mix(c, vec3(.98, .9, .68), .55); else if (d < 7.) c *= .92; }
+    else { if (d < 1.2) c = vec3(.07, .05, .085); else if (d < 3.8) c = lit > .4 ? min(c * 1.75 + .05, 1.) : c * 1.12; else if (d < 8.) c *= .84; }
+    if (hot || k == 5.) { float a = clamp((tip.y - w.y) / 175., 0., 1.), h = clamp(1.15 - d / (5.2 - 3.4 * a), 0., 1.) * (1. - a) * step(w.y, tip.y + 7.) * step(abs(w.x - tip.x), 84.) * uC.x * (hot ? 1. : .55); h = floor(h * 6. + mod(p.x + p.y, 2.) * .5) / 6.; if (h > .1) c = h > .82 ? vec3(1., .95, .69) : h > .62 ? vec3(.99, .79, .29) : h > .42 ? vec3(.94, .5, .16) : h > .22 ? vec3(.78, .25, .12) : vec3(.42, .11, .09); }
+  } else {
+    c = T(9. + k, w); float u = 26. - min(f0, 26.), g = fract((w.y + u * u * .021) / 7.); if (!sand) c *= g < .16 ? 1.45 : g > .8 ? .72 : 1.; if (F(w + vec2(-7., 7.)) + N(w) * .55 < 0.) c *= .55; else if (f < 2.) c *= .8;
+    if (sand) { float r = uA.w - abs(w.x - tip.x) * .35 + 4. * sin(w.x * .21 + 1.) - w.y; if (r > 0.) { c = T(8., w); if (r < 2.) c = vec3(.98, .91, .7); } }
+  }
+  gl_FragColor = vec4(c, 1.); }`;
+/* 빛: 배의 불빛과 터지는 빛만큼만 밝다. 단계가 지는 도트식 그라데이션 */
+const COMPOSE_GLSL = `varying vec2 v; uniform sampler2D uS; uniform vec4 uL[16], uK[16], uR; uniform vec3 uAmb, uCone;
+float B(vec2 p){ vec2 a = mod(p, 2.), b = mod(floor(p / 2.), 2.); return (mod(a.x * 2. + a.y * 3., 4.) * 4. + mod(b.x * 2. + b.y * 3., 4.)) / 16.; }
+void main(){ vec2 p = floor(gl_FragCoord.xy); vec2 q = vec2(p.x, uR.y - 1. - p.y); vec3 l = vec3(0.);
+  for (int i = 0; i < 16; i++) { if (uL[i].w < .5) break; float d = max(0., 1. - length(q - uL[i].xy) / uL[i].z); l += uK[i].rgb * d * d * 1.5; }
+  if (uCone.z > 0.) { vec2 d = q - uCone.xy; float r = length(d), a = abs(atan(d.x, -d.y)); l += vec3(1., .86, .62) * uCone.z * clamp(1.2 - a / .62, 0., 1.) * clamp(1.05 - r / 190., 0., 1.); }
+  l = uAmb + floor(l * 9. + B(p) * .85) / 9.; vec2 s = (clamp(p + vec2(uR.z, uR.w), vec2(0.), uR.xy - 1.) + .5) / uR.xy; gl_FragColor = vec4(min(texture2D(uS, s).rgb * min(l, vec3(1.7)), 1.), 1.); }`;
+/* 마무리: 도트 크기로 또렷하게 키우고, 아주 옅은 가로줄과 가장자리 어둠 */
+const FINAL_GLSL = `varying vec2 v; uniform sampler2D uS; uniform vec4 uR, uF; uniform float uX, uZ;
+vec3 S(vec2 u){ vec2 t = u * uR.xy, f = fract(t - .5), k = uR.zw / uR.xy; f = clamp((f - .5) * k + .5, 0., 1.); return texture2D(uS, (floor(t - .5) + .5 + f) / uR.xy).rgb; }
+void main(){ vec2 z = (v - vec2(.5, .56)) * uZ + vec2(.5, .56), e = vec2(uX / uR.x, 0.); vec3 c = uX > .15 ? vec3(S(z + e).r, S(z).g, S(z - e).b) : S(z); float y = fract(v.y * uR.y / 3.); c *= uR.w * 3. / uR.y > 2.5 ? (y < .18 ? .93 : 1.) : 1.; vec2 d = v - .5; c *= 1. - dot(d, d) * .30; gl_FragColor = vec4(mix(c, uF.rgb, min(uF.a, .75)), 1.); }`;
+
+"use strict";
+/* 배 조각이 붙는 자리. art/build.py 가 만든다 */
+const ANCH = { "tipA0": [-24, -53], "tipF0": [-24, -53], "tipG0": [-24, -53], "tipA1": [-23, -53], "tipF1": [-23, -53], "tipG1": [-23, -53], "tipA2": [-23, -53], "tipF2": [-23, -53], "tipG2": [-23, -53], "tipA3": [-23, -53], "tipF3": [-23, -53], "tipG3": [-23, -53], "tipA4": [-23, -53], "tipF4": [-23, -53], "tipG4": [-23, -53], "tipA5": [-24, -53], "tipF5": [-24, -53], "tipG5": [-24, -53], "bodyA": [-28, -13], "bodyC": [-28, -13], "bodyG": [-28, -13], "bodyGC": [-28, -13], "winA": [-9, 3], "winF": [-9, 3], "winE": [-9, 3], "winC": [-9, 3], "addF": [-31, 13], "addE": [-28, -23] };
+
+"use strict";
+/* The DRILL 시험판 - 규칙과 숫자. 화면과 소리는 모른다. */
+const FKEYS = ['F', 'E', 'G', 'C', 'M'];
+const FAM = {
+    F: { name: '불', verb: '앞을 녹인다' }, E: { name: '전기', verb: '번개로 친다' }, G: { name: '톱니', verb: '드릴을 키운다' },
+    C: { name: '저주', verb: '대가를 내고 크게 번다' }, M: { name: '금', verb: '광석을 끌어모은다' }, X: { name: '확장', verb: '칸을 늘린다' }, N: { name: '공용', verb: '어디에나 맞는다' }
+};
+const GW = 8, GH = 9;
+const LVF = [1, 2.3, 5.4];           // 등급마다 연료
+/* f 계열(N 은 공용, 어느 판에나 나옴), r 귀함, fuel 연료, v 등급별 효과, u 별 하나마다 더하는 값, sf 별 하나마다 연료, s 별 칸(왼쪽 위 칸 기준), st 별이 원하는 것
+   inv 작을수록 좋은 값(초, 횟수). k 는 계산에 쓰는 몫: bz 부스트 구간 %, be 부스트 힘 %, sz 드릴 크기 %, pc 연료 % */
+const PARTS = {
+    /* ---- 공용 ---- */
+    plug: { f: 'N', r: 1, w: 1, h: 1, name: '점화 플러그', fuel: 10, k: 'bz', v: [4, 7, 12], u: 1, s: [[-1, 0], [1, 0]], st: 'any', d: v => `부스트 구간 +${n1(v)}%`, sd: '구간 +1%' },
+    drum: { f: 'N', r: 1, w: 1, h: 1, name: '기름통', fuel: 30, v: [0, 0, 0], u: 0, sf: 7, s: [[0, -1], [0, 1]], st: 'any', d: () => '연료를 가득 싣는다', sd: '연료 +7' },
+    bit: { f: 'N', r: 1, w: 1, h: 1, name: '강철 날', fuel: 14, k: 'sz', v: [9, 15, 25], u: 2, s: [[0, 1], [-1, 0]], st: 'any', d: v => `드릴 크기 +${n0(v)}%`, sd: '크기 +2%' },
+    gyro: { f: 'N', r: 1, w: 1, h: 1, name: '자이로', fuel: 20, k: 'sp', v: [6, 10, 16], u: 1.5, s: [[-1, 0], [1, 0]], st: 'any', d: v => `속도 +${n0(v)}%. 좌우 조종이 훨씬 빨라짐`, sd: '속도 +1.5%' },
+    plow: { f: 'N', r: 1, w: 2, h: 1, name: '흙받이', fuel: 20, k: 'sp', v: [12, 20, 34], u: 2, s: [[0, -1], [1, -1]], st: 'any', d: v => `속도 +${n0(v)}%`, sd: '속도 +2%' },
+    belt: { f: 'N', r: 1, w: 1, h: 2, name: '동력 벨트', fuel: 26, v: [45, 75, 130], u: 0, s: [[-1, 0], [1, 0], [-1, 1], [1, 1]], st: 'any', d: v => `별 칸에 닿은 부품의 연료 +${n0(v)}%`, sd: '그 연료가 늘어남' },
+    rocket: { f: 'N', r: 2, w: 1, h: 2, name: '보조 로켓', fuel: 18, k: 'be', v: [25, 42, 75], u: 5, s: [[-1, 1], [1, 1]], st: 'any', d: v => `부스트 힘 +${n0(v)}%`, sd: '힘 +5%' },
+    damper: { f: 'N', r: 2, w: 1, h: 1, name: '완충 스프링', fuel: 20, v: [25, 40, 65], u: 4, s: [[-1, 0], [1, 0]], st: 'any', d: v => `바위를 갈면서도 안 멈춤. 속도의 ${n0(v)}%로 나아감`, sd: '4% 더 빠르게' },
+    warmer: { f: 'N', r: 2, w: 1, h: 1, name: '예열 시계', fuel: 18, v: [2.5, 3.8, 6], u: 0.3, s: [[0, -1], [0, 1]], st: 'any', d: v => `발진하고 ${n1(v)}초 동안 연료를 안 씀`, sd: '0.3초 더' },
+    recycle: { f: 'N', r: 2, w: 1, h: 2, name: '재활용통', fuel: 20, v: [3, 5, 8], u: 0.6, s: [[-1, 0], [1, 1]], st: 'any', d: v => `바위 5개를 부술 때마다 연료 +${n1(v)}%`, sd: '0.6% 더' },
+    link: { f: 'N', r: 2, w: 1, h: 1, name: '만능 연결기', fuel: 14, v: [0, 0, 0], u: 0, sf: 6, s: [[-1, 0], [1, 0], [0, -1], [0, 1]], st: 'any', d: () => '모든 계열로 침. 무슨 색 별이든 켠다', sd: '연료 +6' },
+    twin: { f: 'N', r: 3, w: 2, h: 1, name: '쌍발 노즐', fuel: 32, v: [50, 80, 140], u: 6, s: [[0, 1], [1, 1]], st: 'any', d: v => `부스트 구간이 ${n2(1 + v / 100)}배로 넓어짐`, sd: '0.06배 더' },
+    backfire: { f: 'N', r: 3, w: 1, h: 2, name: '역화관', fuel: 20, v: [28, 40, 60], u: 3, s: [[-1, 0], [1, 0]], st: 'any', d: v => `부스트 구간 +${n0(v)}%. 대신 전체 연료 -25%`, sd: '구간 +3%' },
+    fork: { f: 'N', r: 2, w: 1, h: 2, name: '소리굽쇠', fuel: 58, v: [60, 90, 140], u: 0, s: [], st: 'any', d: v => `울림 수정이 자주 나오고 물결이 ${n0(v)}% 멀리 퍼짐`, sd: '' },
+    /* ---- 불: 앞을 녹인다 ---- */
+    boiler: { f: 'F', r: 1, w: 2, h: 2, name: '보일러', fuel: 40, v: [2.2, 1.6, 1.1], u: 0, sf: 12, inv: 0.5, s: [[-1, 0], [2, 0], [-1, 1], [2, 1]], st: 'F', d: v => `${n1(v)}초마다 앞 바위를 녹임`, sd: '연료 +12' },
+    tank: { f: 'F', r: 1, w: 1, h: 2, name: '비상 연료통', fuel: 22, v: [14, 22, 36], u: 2, s: [[-1, 1], [1, 1], [0, 2]], st: 'any', d: v => `연료가 바닥나면 한 번 ${n0(v)}% 채움`, sd: '2% 더' },
+    flame: { f: 'F', r: 2, w: 1, h: 1, name: '화염 노즐', fuel: 20, k: 'sp', v: [20, 33, 55], u: 4, s: [[0, 1], [-1, 0], [1, 0]], st: 'F', d: v => `불로 흙을 녹이며 달림. 속도 +${n0(v)}%`, sd: '속도 +4%' },
+    powder: { f: 'F', r: 2, w: 2, h: 1, name: '폭약고', fuel: 20, v: [22, 34, 50], u: 5, s: [[0, 1], [1, 1]], st: 'F', d: v => `문에 닿으면 터져 문을 ${n0(v)}% 깎음`, sd: '5% 더 깎음' },
+    ember: { f: 'F', r: 2, w: 1, h: 1, name: '불씨 항아리', fuel: 18, v: [0.7, 0.45, 0.28], u: -0.05, inv: 0.18, s: [[-1, 0], [1, 0]], st: 'F', d: v => `부스트 중 ${n2(v)}초마다 앞 바위를 녹임`, sd: '0.05초 빠르게' },
+    lava: { f: 'F', r: 2, w: 1, h: 2, name: '용암 주머니', fuel: 22, v: [1, 2, 4], u: 0.5, s: [[-1, 0], [1, 0], [0, -1]], st: 'F', d: v => `바위가 녹으면 옆 바위 ${Math.round(v)}개도 녹음`, sd: '별 2개에 1개 더' },
+    furnace: { f: 'F', r: 3, w: 2, h: 2, name: '용광로', fuel: 92, v: [3, 5, 8.5], u: 0.4, s: [[0, -1], [1, -1], [-1, 1], [2, 1]], st: 'F', d: v => `2초마다 바위를 녹임. 바위가 녹을 때마다 연료 +${n1(v)}%`, sd: '0.4% 더' },
+    /* ---- 전기: 번개로 친다 ---- */
+    cell: { f: 'E', r: 1, w: 1, h: 1, name: '축전기', fuel: 14, v: [2, 1.5, 1], u: -0.25, inv: 0.5, s: [[0, -1], [0, 1]], st: 'E', d: v => `${n1(v)}초마다 번개로 하나를 부숨`, sd: '0.25초 빠르게' },
+    coil: { f: 'E', r: 1, w: 1, h: 2, name: '코일', fuel: 32, v: [2, 3, 5], u: 1, s: [[-1, 0], [1, 0]], st: 'E', d: v => `3.5초마다 번개로 ${n0(v)}개를 부숨`, sd: '1개 더' },
+    rod: { f: 'E', r: 2, w: 1, h: 3, name: '피뢰침', fuel: 20, v: [95, 130, 190], u: 20, s: [[-1, 2], [1, 2], [0, 3]], st: 'E', d: () => `가까이 온 괴물을 번개로 침. 그 괴물은 돈 2배`, sd: '더 멀리 침' },
+    fusebox: { f: 'E', r: 2, w: 1, h: 1, name: '과전류 차단기', fuel: 18, v: [80, 140, 260], u: 20, s: [[-1, 0], [1, 0]], st: 'E', d: v => `부스트 중 번개가 ${n0(v)}% 자주 침`, sd: '20% 더 자주' },
+    dynamo: { f: 'E', r: 2, w: 2, h: 1, name: '발전기', fuel: 30, v: [2, 3.2, 5.5], u: 0.4, s: [[0, -1], [1, -1]], st: 'E', d: v => `번개가 4번 칠 때마다 연료 +${n1(v)}%`, sd: '0.4% 더' },
+    amp: { f: 'E', r: 3, w: 1, h: 1, name: '증폭기', fuel: 58, v: [45, 70, 120], u: 0, s: [[-1, 0], [1, 0], [0, -1]], st: 'any', d: v => `별 칸에 닿은 부품의 효과 +${n0(v)}%`, sd: '그 부품이 세짐' },
+    storm: { f: 'E', r: 3, w: 2, h: 2, name: '먹구름 상자', fuel: 94, v: [6, 5, 3], u: -1, inv: 2, s: [[-1, 0], [2, 0], [0, 2], [1, 2]], st: 'E', d: v => `1.8초마다 번개 1번. 번개가 ${Math.ceil(v)}번 치면 화면 전체에 벼락`, sd: '1번 덜 쳐도 됨' },
+    /* ---- 톱니: 드릴을 키운다 ---- */
+    gear: { f: 'G', r: 1, w: 1, h: 1, name: '톱니바퀴', fuel: 14, k: 'sz', v: [14, 23, 38], u: 4, s: [[-1, 0], [1, 0], [0, -1], [0, 1]], st: 'G', d: v => `드릴 크기 +${n0(v)}%`, sd: '크기 +4%' },
+    chain: { f: 'G', r: 1, w: 1, h: 2, name: '사슬', fuel: 36, v: [25, 40, 65], u: 6, s: [[0, -1], [0, 2]], st: 'G', d: v => `바위를 부술 때마다 드릴이 3%씩 커짐. 최대 ${n0(v)}%`, sd: '최대 6% 더' },
+    shaft: { f: 'G', r: 2, w: 3, h: 1, name: '굴대', fuel: 32, v: [40, 70, 120], u: 8, s: [[0, -1], [2, -1], [0, 1], [2, 1]], st: 'G', d: v => `바위를 ${n0(v)}% 빨리 갈아냄`, sd: '8% 더 빨리' },
+    saw: { f: 'G', r: 3, w: 1, h: 2, name: '왕톱날', fuel: 96, k: 'sz', v: [50, 80, 130], u: 5, s: [[-1, 0], [1, 1]], st: 'any', d: v => `드릴 크기 +${n0(v)}%`, sd: '크기 +5%' },
+    press: { f: 'G', r: 2, w: 2, h: 1, name: '압착기', fuel: 60, v: [5, 8, 13], u: 0.6, s: [[-1, 0], [2, 0]], st: 'G', d: v => `커진 드릴 크기 10%마다 연료 +${n1(v)}%`, sd: '0.6% 더' },
+    whirl: { f: 'G', r: 3, w: 1, h: 1, name: '회오리 날', fuel: 20, v: [35, 55, 90], u: 6, s: [[-1, 0], [1, 0]], st: 'G', d: v => `부스트 중 드릴 크기 +${n0(v)}%`, sd: '6% 더' },
+    spring: { f: 'G', r: 3, w: 2, h: 2, name: '태엽', fuel: 36, v: [100, 160, 250], u: 15, s: [[0, -1], [1, -1], [0, 2], [1, 2]], st: 'any', d: v => `6초마다 ${n0(v * 0.042)}m를 공짜로 돌진`, sd: '0.6m 더' },
+    /* ---- 저주: 대가를 낸다 ---- */
+    heart: { f: 'C', r: 1, w: 1, h: 1, name: '금 간 심장', fuel: 8, k: 'pc', v: [26, 45, 85], u: 7, s: [[-1, 0], [1, 0]], st: 'C', d: v => `연료 +${n0(v)}%. 대신 마을 지원금이 안 나옴`, sd: '7% 더' },
+    shell: { f: 'C', r: 1, w: 1, h: 1, name: '빈 껍데기', fuel: 8, v: [9, 15, 26], u: 0, s: [[-1, 0], [1, 0], [0, -1], [0, 1]], st: 'empty', d: v => `별 칸이 비어 있어야 켜짐. 켜진 별마다 연료 +${n0(v)}%`, sd: '비워 둘 것' },
+    leech: { f: 'C', r: 1, w: 1, h: 2, name: '거머리', fuel: 26, v: [4, 6.5, 11], u: 1, s: [[0, -1], [0, 2]], st: 'C', d: v => `괴물을 부술 때마다 연료 ${n1(v)}% 회복`, sd: '1% 더' },
+    pact: { f: 'C', r: 2, w: 1, h: 1, name: '피의 계약서', fuel: 14, v: [2, 3.2, 5.5], u: 0.4, s: [[0, -1], [0, 1]], st: 'C', d: v => `괴물 하나마다 이번 비행 부스트 구간 +${n1(v)}%`, sd: '0.4% 더' },
+    lantern: { f: 'C', r: 2, w: 1, h: 2, name: '원혼 등불', fuel: 26, v: [35, 55, 90], u: 6, s: [[-1, 0], [1, 0]], st: 'C', d: v => `연료가 절반 아래면 드릴 크기 +${n0(v)}%`, sd: '6% 더' },
+    rage: { f: 'C', r: 3, w: 2, h: 2, name: '폭주 기관', fuel: 72, k: 'pc', v: [60, 100, 190], u: 10, s: [[-1, 0], [2, 0], [0, -1], [1, -1]], st: 'any', d: v => `연료 +${n0(v)}%. 대신 좌우 조종이 뒤집힘`, sd: '10% 더' },
+    wisp: { f: 'C', r: 3, w: 1, h: 1, name: '도깨비불', fuel: 16, v: [34, 56, 100], u: 6, s: [[0, -1], [0, 1]], st: 'C', d: v => `부스트에 들어갈 때 연료 0~${n0(v)}%를 얻음. 운`, sd: '최대 6% 더' },
+    /* ---- 금: 광석을 끌어모은다 ---- */
+    piggy: { f: 'M', r: 1, w: 1, h: 1, name: '저금통', fuel: 14, v: [20, 35, 60], u: 6, s: [[-1, 0], [1, 0]], st: 'M', d: v => `비행에서 번 돈 +${n0(v)}%`, sd: '6% 더' },
+    magnet: { f: 'M', r: 1, w: 2, h: 1, name: '자석', fuel: 30, v: [55, 85, 130], u: 14, s: [[0, 1], [1, 1]], st: 'M', d: () => `둘레의 광석을 끌어옴`, sd: '더 멀리서' },
+    finder: { f: 'M', r: 1, w: 1, h: 2, name: '광맥 탐지기', fuel: 28, v: [1, 2, 4], u: 0.5, s: [[-1, 0], [1, 0]], st: 'M', d: v => `광맥이 더 많이 나옴. 광석마다 +${Math.round(v)}원`, sd: '별 2개에 1원 더' },
+    plate: { f: 'M', r: 2, w: 2, h: 1, name: '도금 판', fuel: 26, v: [0.5, 0.8, 1.3], u: 0.15, s: [[0, -1], [1, -1]], st: 'M', d: v => `광석을 캘 때마다 연료 ${n1(v)}% 회복`, sd: '0.15% 더' },
+    safe: { f: 'M', r: 2, w: 2, h: 2, name: '금고', fuel: 32, v: [45, 80, 150], u: 8, s: [[-1, 1], [2, 1]], st: 'M', d: v => `발진마다 +${n0(v)}원`, sd: '8원 더' },
+    sprayer: { f: 'M', r: 2, w: 1, h: 1, name: '금가루 분사기', fuel: 18, v: [100, 170, 300], u: 20, s: [[0, -1], [0, 1]], st: 'M', d: v => `부스트 중 버는 돈 +${n0(v)}%`, sd: '20% 더' },
+    ingot: { f: 'M', r: 2, w: 2, h: 1, name: '금괴', fuel: 18, v: [3, 5, 9], u: 0.5, s: [[-1, 0], [2, 0]], st: 'M', d: v => `가진 돈 40원마다 연료 +${n1(v)}%. 400원까지`, sd: '0.5% 더' },
+    engine: { f: 'M', r: 3, w: 3, h: 1, name: '황금 엔진', fuel: 82, v: [6, 10, 17], u: 0.7, s: [[0, 1], [1, 1], [2, 1]], st: 'any', d: v => `비행 중 50원 벌 때마다 연료 +${n1(v)}%`, sd: '0.7% 더' },
+    /* ---- 전설: 규칙을 바꾼다 ---- */
+    hyper: { f: 'N', r: 4, name: '쌍두 점화기', fuel: 34, v: [20, 32, 50], st: 'any', d: v => `출발하자마자 연료 첫 ${n0(v)}%도 부스트가 됨` },
+    crown: { f: 'N', r: 4, name: '만능 왕관', fuel: 24, v: [0, 0, 0], st: 'any', d: () => '맞닿은 부품의 별을 전부 켬' },
+    hole: { f: 'N', r: 4, name: '꼬마 블랙홀', fuel: 54, v: [5, 3.8, 2.6], inv: 1.2, st: 'any', d: v => `${n1(v)}초마다 둘레의 모든 것을 빨아들여 부숨` },
+    sun: { f: 'F', r: 4, name: '작은 태양', fuel: 76, v: [3, 2.2, 1.4], inv: 0.6, st: 'F', d: v => `${n1(v)}초마다 바위를 녹임. 녹은 바위는 옆으로 끝없이 번짐` },
+    tesla: { f: 'E', r: 4, name: '메아리 번개', fuel: 24, v: [1, 2, 3], st: 'E', d: v => `번개가 칠 때마다 ${Math.round(v)}번 더 침` },
+    titan: { f: 'G', r: 4, name: '거인의 턱', fuel: 52, v: [1, 1, 1], st: 'G', d: () => '제일 큰 바위만 빼고 닿는 즉시 부숨' },
+    devil: { f: 'C', r: 4, name: '악마의 주사위', fuel: 30, v: [30, 45, 70], st: 'C', d: v => `연료가 바닥나면 절반 확률로 ${n0(v)}% 되살아남. 질 때까지 계속` },
+    midas: { f: 'M', r: 4, name: '황금 손', fuel: 42, v: [0.6, 1, 1.7], st: 'M', d: v => `바위 돈 3배. 바위마다 연료 +${n1(v)}%` },
+    /* ---- 확장 칸 ---- */
+    x3: { f: 'X', r: 1, w: 1, h: 3, name: '긴 갑판', fuel: 0, c: [[0, 0], [0, 1], [0, 2]], cost: 50 },
+    x3l: { f: 'X', r: 1, w: 2, h: 2, name: '꺾인 갑판', fuel: 0, c: [[0, 0], [0, 1], [1, 1]], cost: 50 },
+    x4: { f: 'X', r: 2, w: 2, h: 2, name: '네모 갑판', fuel: 0, c: [[0, 0], [1, 0], [0, 1], [1, 1]], cost: 65 },
+    x4t: { f: 'X', r: 2, w: 3, h: 2, name: '산 모양 갑판', fuel: 0, c: [[1, 0], [0, 1], [1, 1], [2, 1]], cost: 65 },
+    x5: { f: 'X', r: 3, w: 3, h: 3, name: '십자 갑판', fuel: 0, c: [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2]], cost: 80 }
+};
+function n0(v) { return Math.round(v); }
+/* 부품 모양. c 칸들, a 그림이 놓이는 자리. art/build.py 도 이걸 읽는다 */
+const SHAPES = {"plug":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"drum":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"bit":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"gyro":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"plow":{"w":2,"h":1,"c":[[0,0],[1,0]],"a":[0,0]},"belt":{"w":2,"h":3,"c":[[0,0],[0,1],[1,1],[1,2]],"a":[0,0]},"rocket":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"damper":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"warmer":{"w":2,"h":1,"c":[[0,0],[1,0]],"a":[0,0]},"recycle":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"link":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"twin":{"w":3,"h":2,"c":[[0,0],[1,0],[1,1],[2,1]],"a":[0,0]},"backfire":{"w":2,"h":2,"c":[[1,0],[0,1],[1,1]],"a":[1,0]},"fork":{"w":3,"h":2,"c":[[0,0],[2,0],[0,1],[1,1],[2,1]],"a":[1,0]},"boiler":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1],[1,1]],"a":[0,0]},"tank":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"flame":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"powder":{"w":2,"h":1,"c":[[0,0],[1,0]],"a":[0,0]},"ember":{"w":2,"h":2,"c":[[0,0],[1,1]],"a":[0,0]},"lava":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"furnace":{"w":3,"h":3,"c":[[0,0],[0,1],[1,1],[2,1],[0,2],[1,2],[2,2]],"a":[0,0]},"cell":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"coil":{"w":2,"h":2,"c":[[0,0],[0,1],[1,1]],"a":[0,0]},"rod":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"fusebox":{"w":2,"h":2,"c":[[1,0],[0,1]],"a":[1,0]},"dynamo":{"w":2,"h":2,"c":[[0,0],[1,0],[1,1]],"a":[0,0]},"amp":{"w":3,"h":3,"c":[[1,0],[0,1],[1,1],[2,1],[1,2]],"a":[1,1]},"storm":{"w":3,"h":3,"c":[[0,0],[1,0],[2,0],[0,1],[1,1],[2,1],[1,2]],"a":[0,0]},"gear":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"chain":{"w":2,"h":3,"c":[[1,0],[0,1],[1,1],[0,2]],"a":[1,0]},"shaft":{"w":3,"h":1,"c":[[0,0],[1,0],[2,0]],"a":[0,0]},"saw":{"w":3,"h":3,"c":[[0,0],[1,0],[2,0],[0,1],[2,1],[0,2],[1,2],[2,2]],"a":[0,0]},"press":{"w":3,"h":2,"c":[[0,0],[1,0],[2,0],[0,1],[2,1]],"a":[0.5,0]},"whirl":{"w":2,"h":2,"c":[[0,0],[1,1]],"a":[0,0]},"spring":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1],[1,1]],"a":[0,0]},"heart":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"shell":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"leech":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1]],"a":[0,0]},"pact":{"w":2,"h":1,"c":[[0,0],[1,0]],"a":[0,0]},"lantern":{"w":2,"h":2,"c":[[0,0],[0,1],[1,1]],"a":[0,0]},"rage":{"w":2,"h":3,"c":[[0,0],[1,0],[0,1],[1,1],[0,2],[1,2]],"a":[0,0]},"wisp":{"w":2,"h":2,"c":[[1,0],[0,1]],"a":[1,0]},"piggy":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"magnet":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1]],"a":[0,0]},"finder":{"w":1,"h":3,"c":[[0,0],[0,1],[0,2]],"a":[0,0]},"plate":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1]],"a":[0,0]},"safe":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1],[1,1]],"a":[0,0]},"sprayer":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"ingot":{"w":2,"h":1,"c":[[0,0],[1,0]],"a":[0,0]},"engine":{"w":4,"h":2,"c":[[0,0],[1,0],[2,0],[3,0],[1,1],[2,1]],"a":[0,0]},"tesla":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"crown":{"w":1,"h":1,"c":[[0,0]],"a":[0,0]},"hyper":{"w":1,"h":2,"c":[[0,0],[0,1]],"a":[0,0]},"devil":{"w":2,"h":1,"c":[[0,0],[1,0]],"a":[0,0]},"sun":{"w":3,"h":3,"c":[[1,0],[0,1],[1,1],[2,1],[1,2]],"a":[0,0]},"hole":{"w":2,"h":2,"c":[[0,0],[1,0],[0,1],[1,1]],"a":[0,0]},"titan":{"w":3,"h":2,"c":[[0,0],[1,0],[2,0],[1,1]],"a":[0,0]},"midas":{"w":2,"h":2,"c":[[0,0],[0,1],[1,1]],"a":[0,0]}};
+/* 별: 배에 안 닿는 이웃 칸에서, 오목한 곳을 먼저 고르고 서로 멀리 떨어지게 */
+for (const k in SHAPES) { const d = PARTS[k], q = SHAPES[k]; d.w = q.w; d.h = q.h; d.c = q.c; if (d.st === 'empty') continue; const has = (x, y) => q.c.some(c => c[0] === x && c[1] === y), cand = [];
+    for (const c of q.c) for (const e of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { const x = c[0] + e[0], y = c[1] + e[1]; if (!has(x, y) && !cand.some(p => p.x === x && p.y === y)) cand.push({ x, y, n: [[1, 0], [0, 1], [-1, 0], [0, -1]].filter(g => has(x + g[0], y + g[1])).length }); }
+    const want = [0, 2, 2, 3, 3, 4, 4, 5, 5][q.c.length], seed = k.length + k.charCodeAt(0), out = []; cand.sort((a, b) => b.n - a.n || ((a.x * 7 + a.y * 13 + seed) % 5) - ((b.x * 7 + b.y * 13 + seed) % 5)); out.push(cand[0]); while (out.length < want) { let b = null, bd = -1; for (const p of cand) { if (out.indexOf(p) >= 0) continue; const m = Math.min(...out.map(o => Math.abs(o.x - p.x) + Math.abs(o.y - p.y))) + p.n * 0.6; if (m > bd) { bd = m; b = p; } } out.push(b); } d.s = out.map(p => [p.x, p.y]); }
+/* 별 보상: 하나마다 +20%, 전부 켜면 별 2개짜리 2배, 3개 2.5배, 4개 3배 */
+const starMul = (n, all) => all > 0 && n >= all ? 1 + all * 0.5 : 1 + n * 0.2;
+/* 짝 조합: 둘이 맞닿으면 새 효과 */
+const DUOS = [
+    { a: 'boiler', b: 'coil', name: '번개 용접', d: '번개가 친 곳 옆 바위도 녹음' }, { a: 'chain', b: 'gear', name: '맞물림', d: '사슬로 커지는 한도 2배' }, { a: 'plug', b: 'rocket', name: '직결 점화', d: '부스트 구간 +10%' }, { a: 'magnet', b: 'finder', name: '광맥 사냥', d: '광석 돈 2배' },
+    { a: 'heart', b: 'leech', name: '뛰는 심장', d: '거머리 회복 2배' }, { a: 'saw', b: 'shaft', name: '제재소', d: '바위 돈 2배' }, { a: 'flame', b: 'plow', name: '불도저', d: '속도 +25%' }, { a: 'cell', b: 'fusebox', name: '합선', d: '번개가 늘 60% 자주 침' },
+    { a: 'tank', b: 'backfire', name: '폭발 배기', d: '비상 연료 2배' }, { a: 'rage', b: 'wisp', name: '귀신 들린 기관', d: '조종이 안 뒤집힘' }, { a: 'piggy', b: 'safe', name: '돼지 금고', d: '착륙 지원금 3배' }, { a: 'belt', b: 'drum', name: '연료 직결', d: '기름통 연료 3배' }
+];
+const duoOf = id => DUOS.filter(q => q.a === id || q.b === id);
+function n2(v) { return Math.round(v * 100) / 100; }
+function n1(v) { return Math.round(v * 10) / 10; }
+const PKEYS = Object.keys(PARTS).filter(k => PARTS[k].f !== 'X'), XKEYS = ['x3', 'x3l', 'x4', 'x4t', 'x5'];
+const isX = id => PARTS[id].f === 'X';
+/* 등급: 1 보통 2 고급 3 희귀 4 전설. 값은 등급과 칸 수로 정한다 */
+const RNAME = ['', '보통', '고급', '희귀', '전설'], RCOL = [0, 0xd8d0cc, 0x62bcff, 0xcf86ff, 0xffcf3e];
+const COST = [0, 36, 68, 105, 170];
+const roleOf = id => { const n = PARTS[id].c.length; return n >= 5 ? '코어' : n >= 3 ? '일반' : '보조'; };
+const START = { F: 'boiler', E: 'coil', G: 'chain', C: 'leech', M: 'magnet' };
+const X_CHANCE = 0.16, X_DRY = 2;
+/* ---------- 유물 (문 보상) ---------- */
+const RELICS = {
+    bench: { name: '넓은 창고', d: '창고 +2칸' }, regular: { name: '단골 도장', d: '새로고침을 공짜로 한 번 더' }, twin: { name: '쌍둥이 설계도', d: '상점 첫 칸에 늘 내가 가진 부품이 나옴' },
+    lamp: { name: '광부의 등', d: '광석이 50% 더 나옴' }, fuse: { name: '긴 심지', d: '부스트 구간 +10%' }, hull: { name: '가벼운 선체', d: '속도 +15%' },
+    bridge: { name: '배전반', d: '켜진 별마다 연료 +2%' }, bank: { name: '장부', d: '바로 250원' }, seal: { name: '붉은 인장', d: '부스트 구간이 50%를 넘으면 부스트 힘이 2배' },
+    start: { name: '묵직한 시동', d: '기본 연료 50이 120으로' }, mixed: { name: '잡동사니 상자', d: '실은 계열 하나마다 연료 +7%' }, scrap: { name: '고철상 친구', d: '부품을 산 값 그대로 팜' }
+};
+const RKEYS = Object.keys(RELICS);
+const STRATA = [
+    { name: '마을 천장', to: 150 }, { name: '버섯 늪', to: 330 }, { name: '버려진 갱도', to: 560 }, { name: '뼈 지층', to: 820 }, { name: '불의 강', to: 1130 }, { name: '콘크리트', to: 1500 }
+];
+const GATES = ['나무 문', '구리 문', '자석 문', '턱뼈 문', '쇳물 문', '천장'];
+const LEN = 2250, GOAL = 3, WORLD_W = 432, MID = 216;   // 지층 하나의 높이, 시험판 목표, 땅 폭
+const TUNE = { h: [0.132, 0.66, 2.9, 7.5, 19, 46], past: 2.4, gate: [510, 800, 1250] };
+const BASE_FUEL = 50, SPEED = 125, BOOST0 = 10, BOOSTK = 2, VMAX = 400;   // 부스트: 마지막 10%, 속도 두 배
+const hardOf = k => k < 6 ? TUNE.h[k] : TUNE.h[5] * Math.pow(TUNE.past, k - 5);
+const stratumOf = k => k < 6 ? STRATA[k] : { name: '더 큰 지하', to: 1500 + (k - 5) * 400 };
+const gateName = k => k < 6 ? GATES[k] : `${k + 1}번째 문`;
+const gateHpOf = k => TUNE.gate[Math.min(k, TUNE.gate.length - 1)] * hardOf(k);
+const triesOf = () => 4;
+const loOf = k => k === 0 ? 0 : stratumOf(k - 1).to;
+/* ---------- 난수 ---------- */
+class Rng {
+    constructor(seed) { this.s = Math.floor(seed) % 2147483646 + 1; for (let i = 0; i < 5; i++) this.f(); }
+    f() { this.s = (this.s * 16807) % 2147483647; return (this.s - 1) / 2147483646; }
+    i(n) { return Math.min(n - 1, Math.floor(this.f() * n)); }
+    shuffle(a) { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = this.i(i + 1), t = b[i]; b[i] = b[j]; b[j] = t; } return b; }
+}
+function newRun(seed) {
+    const cells = []; for (let y = 0; y < GH; y++) { const r = []; for (let x = 0; x < GW; x++) r.push(x >= 2 && x <= 5 && y >= 2 && y <= 6); cells.push(r); }
+    const r = new Rng(seed), fams = r.shuffle(FKEYS).slice(0, 3);
+    fams.sort((a, b) => FKEYS.indexOf(a) - FKEYS.indexOf(b));
+    const s = { r, fams, money: 130, cells, nCells: 20, ship: [], store: [], storeMax: 5, relics: [], gate: 0, tries: triesOf(0), gateHp: gateHpOf(0), launches: 0, shop: [], rolls: 0, dry: 0, uid: 1, bestM: 0, bestP: 0, kills: 0, over: false };
+    const b = mkPart(s, START[fams[r.i(3)]], 1); b.x = 2; b.y = 2; s.ship.push(b); return s;
+}
+function mkPart(s, id, lv) { s.uid++; return { id, lv, uid: s.uid, paid: priceOf(id), x: 0, y: 0, rot: 0 }; }
+const hasRelic = (s, r) => s.relics.indexOf(r) >= 0;
+const priceOf = id => PARTS[id].cost || Math.round((COST[PARTS[id].r] + PARTS[id].c.length * 6) / 5) * 5;
+const sellPrice = (s, p) => hasRelic(s, 'scrap') ? p.paid : Math.max(1, Math.floor(p.paid / 2));
+/* ---------- 모양과 칸 ---------- */
+function turn(x, y, w, h, rot) { return rot === 0 ? [x, y] : rot === 1 ? [h - 1 - y, x] : rot === 2 ? [w - 1 - x, h - 1 - y] : [y, w - 1 - x]; }
+const SHC = {}, STC = {};
+function cellsOf(id, rot) { const k = id + rot; if (!SHC[k]) { const d = PARTS[id], a = d.c || [], o = []; if (!d.c) for (let y = 0; y < d.h; y++) for (let x = 0; x < d.w; x++) a.push([x, y]); for (const c of a) o.push(turn(c[0], c[1], d.w, d.h, rot)); SHC[k] = o; } return SHC[k]; }
+function starsOf(id, rot) { const k = id + rot; if (!STC[k]) { const d = PARTS[id]; STC[k] = (d.s || []).map(c => turn(c[0], c[1], d.w, d.h, rot)); } return STC[k]; }
+const wOf = (id, rot) => rot % 2 === 1 ? PARTS[id].h : PARTS[id].w, hOf2 = (id, rot) => rot % 2 === 1 ? PARTS[id].w : PARTS[id].h;
+function rotsOf(id) { const d = PARTS[id]; if (d.w === 1 && d.h === 1 && d.st === 'empty') return 1; if (isX(id)) return isX(id) && id !== 'x3' && id !== 'x3l' && id !== 'x4t' ? 1 : id === 'x3' ? 2 : 4; return 4; }
+const inGrid = (x, y) => x >= 0 && y >= 0 && x < GW && y < GH;
+/* 제자리에 못 들어간 부품(삐져나오거나 겹침)은 쉰다. 나중에 건드린 쪽이 밀린다 */
+function goodParts(s) { const used = {}, out = []; for (const p of s.ship) { const c = cellsOf(p.id, p.rot).map(q => [p.x + q[0], p.y + q[1]]); p.bad = c.some(q => !inGrid(q[0], q[1]) || !s.cells[q[1]][q[0]] || used[q]); if (p.bad) continue; for (const q of c) used[q] = 1; out.push(p); } return out; }
+/* 칸마다: -2 칸 없음, -1 빈칸, 0 이상은 부품 번호 */
+function occMap(s) { const o = []; for (let y = 0; y < GH; y++) { const r = []; for (let x = 0; x < GW; x++) r.push(s.cells[y][x] ? -1 : -2); o.push(r); } s.ship.forEach((p, i) => { for (const c of cellsOf(p.id, p.rot)) if (inGrid(p.x + c[0], p.y + c[1])) o[p.y + c[1]][p.x + c[0]] = i; }); return o; }
+/* 0 못 놓음, 1 다른 부품을 밀어내고 놓음, 2 빈자리 */
+function spotOk(s, id, rot, gx, gy, uid) {
+    if (isX(id)) { let touch = false; for (const c of cellsOf(id, rot)) { const x = gx + c[0], y = gy + c[1]; if (!inGrid(x, y) || s.cells[y][x]) return 0; for (const d of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (inGrid(x + d[0], y + d[1]) && s.cells[y + d[1]][x + d[0]]) touch = true; } return touch ? 2 : 0; }
+    for (const c of cellsOf(id, rot)) { const x = gx + c[0], y = gy + c[1]; if (!inGrid(x, y) || !s.cells[y][x]) return 0; }
+    const mine = {}; for (const c of cellsOf(id, rot)) mine[(gx + c[0]) + ',' + (gy + c[1])] = 1;
+    for (const p of s.ship) if (p.uid !== uid) for (const c of cellsOf(p.id, p.rot)) if (mine[(p.x + c[0]) + ',' + (p.y + c[1])]) return 1;
+    return 2;
+}
+function addCells(s, id, rot, gx, gy) { for (const c of cellsOf(id, rot)) { s.cells[gy + c[1]][gx + c[0]] = true; s.nCells++; } }
+function touching(p, q) { const a = cellsOf(p.id, p.rot), b = cellsOf(q.id, q.rot); return a.some(c => b.some(d => Math.abs(p.x + c[0] - q.x - d[0]) + Math.abs(p.y + c[1] - q.y - d[1]) === 1)); }
+/* 부품마다 별 칸이 켜졌는지. 돌려주는 것: [{x, y, on, j}] */
+function starState(s, p, o) {
+    const st = PARTS[p.id].st, out = [], cr = p.id !== 'crown' && s.ship.some(q => q.id === 'crown' && touching(p, q));
+    for (const c of starsOf(p.id, p.rot)) { const x = p.x + c[0], y = p.y + c[1]; let on = false, j = -1; if (inGrid(x, y)) { j = o[y][x]; on = st === 'empty' ? j === -1 : j >= 0 && (st === 'any' || s.ship[j].id === 'link' || PARTS[s.ship[j].id].f === st); } out.push({ x, y, on: on || cr, j, st }); }
+    return out;
+}
+/* ---------- 연료와 부스트 계산 ---------- */
+function calc(s0) {
+    const s = Object.assign({}, s0, { ship: goodParts(s0) }), o = occMap(s), eq = [], fam = {}; let lit = 0; const rel = k => hasRelic(s, k);
+    for (const p of s.ship) { const ss = starState(s, p, o); let n = 0; for (const q of ss) if (q.on) n++; lit += n; if (PARTS[p.id].f !== 'N') fam[PARTS[p.id].f] = 1; eq.push({ uid: p.uid, id: p.id, lv: p.lv, lit: n, ss, amp: 0, blt: 0, v: 0, fuel: 0, mul: starMul(n, PARTS[p.id].st === 'empty' ? 99 : ss.length), full: n >= ss.length }); }
+    const duos = []; for (const q of DUOS) { let hit = null; s.ship.forEach((p, i) => { if (p.id === q.a && !hit) for (const c of cellsOf(p.id, p.rot)) for (const e of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = p.x + c[0] + e[0], y = p.y + c[1] + e[1]; if (inGrid(x, y) && o[y][x] >= 0 && s.ship[o[y][x]].id === q.b) hit = [p.uid, s.ship[o[y][x]].uid]; } }); if (hit) duos.push({ q, u: hit }); } const duo = n => duos.some(d => d.q.name === n);
+    const near1 = (e, f) => { const seen = {}; for (const q of e.ss) if (q.on && q.j >= 0 && !seen[q.j]) { seen[q.j] = 1; f(eq[q.j]); } };
+    for (const e of eq) { if (e.id === 'amp') near1(e, q => { q.amp += PARTS.amp.v[e.lv - 1] * e.mul / 100; }); }
+    for (const e of eq) { const d = PARTS[e.id]; let v = d.v[e.lv - 1], k = e.mul * (1 + e.amp); if (e.id === 'shell') k = (1 + e.amp) * (e.full ? 1.5 : 1); if (d.inv) v = Math.max(d.inv, v / k); else v *= k; e.v = v; } for (const e of eq) if (e.id === 'belt') near1(e, q => { q.blt += e.v / 100; });
+    const order = eq.map((e, i) => i).sort((a, b) => (s.ship[b].y + hOf2(s.ship[b].id, s.ship[b].rot)) - (s.ship[a].y + hOf2(s.ship[a].id, s.ship[a].rot)) || s.ship[a].x - s.ship[b].x), sum = k => eq.reduce((a, e) => a + (PARTS[e.id].k === k ? e.v : 0), 0), all = id => eq.filter(e => e.id === id);
+    const steps = []; let P = rel('start') ? 120 : BASE_FUEL; const base = P, size = 1 + sum('sz') / 100, spd = 1 + sum('sp') / 100 + (rel('hull') ? 0.15 : 0) + (duo('불도저') ? 0.25 : 0);
+    for (const i of order) { const e = eq[i], d = PARTS[e.id], g0 = d.fuel * (d.v[0] ? 1 + (e.mul - 1) * 0.4 : e.mul) * LVF[e.lv - 1] * (e.id === 'drum' && duo('연료 직결') ? 3 : 1), g = Math.round(g0 * (1 + e.blt)); e.fuel += Math.round(g0); steps.push({ uid: e.uid, kind: 'add', v: g, to: P + g }); P += g; }
+    for (const e of all('belt')) near1(e, q => { const d = PARTS[q.id]; e.fuel += Math.round(d.fuel * LVF[q.lv - 1] * e.v / 100); });
+    const mul = (e, pc, uid) => { if (!pc) return; const g = P * pc / 100; if (e) e.fuel += g; steps.push({ uid, kind: 'mul', v: 1 + pc / 100, to: P + g }); P += g; };
+    for (const i of order) { const e = eq[i]; if (PARTS[e.id].k === 'pc') mul(e, e.v, e.uid); else if (e.id === 'shell') mul(e, e.v * e.lit, e.uid); else if (e.id === 'press') mul(e, e.v * (size - 1) * 10, e.uid); else if (e.id === 'ingot') mul(e, e.v * Math.floor(Math.min(400, s.money) / 40), e.uid); }
+    if (rel('bridge')) mul(null, lit * 2, 0); if (rel('mixed')) mul(null, Object.keys(fam).length * 7, 0); for (const e of all('backfire')) { const g = P * 0.25; P -= g; steps.push({ uid: e.uid, kind: 'mul', v: 0.75, to: P }); }
+    /* 부스트 구간: 더한 다음 곱한다 */
+    let bz = BOOST0 + sum('bz') + (rel('fuse') ? 10 : 0) + (duo('직결 점화') ? 10 : 0), bm = 1; for (const e of all('backfire')) bz += e.v; for (const e of all('twin')) bm *= 1 + e.v / 100; const bsum = bz; bz = Math.min(100, bz * bm);
+    let be = BOOSTK * (1 + sum('be') / 100); if (rel('seal') && bz > 50) be *= 2;
+    return { front: Math.min(60, all('hyper').reduce((a, e) => a + e.v, 0)), duos, duo, P: Math.round(P), spd, base, eq, steps, lit, size, bz, bm, bsum, be };
+}
+/* 어느 부품이 한 도트를 뚫는 동안 연료로 쳐서 얼마를 아껴 주나 (예상 높이에 씀) */
+const AVG = { load: 0.42, rock: 70, mon: 0.0022, ore: 0.016 };
+function savePer(e, c, h) {
+    const v = e.v, P = c.P, sec = 1 / SPEED, rock = AVG.rock * h, b = c.bz / 100, zapK = (1 + b * c.eq.reduce((a, q) => a + (q.id === 'fusebox' ? q.v / 100 : 0), 0)) * (1 + c.eq.reduce((a, q) => a + (q.id === 'tesla' ? q.v : 0), 0)), lavaK = 1 + c.eq.reduce((a, q) => a + (q.id === 'lava' ? q.v * 0.5 : 0), 0);
+    switch (e.id) {
+        case 'boiler': return rock * sec / v * lavaK; case 'furnace': return (rock + P * v / 100) * sec / 2 * lavaK; case 'sun': return rock * sec / v * 2.6; case 'hole': return rock * sec / v * 4; case 'titan': return h * AVG.load * 0.55; case 'midas': return P * v / 100 * 0.011; case 'ember': return rock * sec / v * b * 0.6 * lavaK; 
+        case 'cell': return rock * sec / v * zapK; case 'coil': return rock * sec / 3.5 * v * 0.8 * zapK; case 'storm': return rock * sec / 1.8 * (1 + 5 / v) * zapK; case 'dynamo': return P * v / 100 * sec * 0.18 * zapK; case 'rod': return 50 * h * AVG.mon * Math.min(1, v / 130);
+        case 'chain': return h * AVG.load * Math.min(0.5, v * 0.006); case 'whirl': return h * AVG.load * v * 0.008 * b; case 'lantern': return h * AVG.load * v * 0.004; case 'shaft': return h * AVG.load * (1 - 1 / (1 + v / 100)); case 'damper': return h * AVG.load * Math.min(80, v) / 150;
+        case 'spring': return h * 1.4 * v / (6 * SPEED); case 'leech': return P * v / 100 * AVG.mon; case 'plate': return P * v / 100 * AVG.ore; case 'engine': return P * v / 100 * AVG.ore * 3 / 50; case 'recycle': return P * v / 100 * 0.011 / 8;
+    } return 0;
+}
+/* 예상: 이번 발진이 어디까지 갈지 */
+function estimate(s, c) {
+    const h = hardOf(s.gate); let bz = c.bz, P = c.P, rate = h * (1 / c.spd + AVG.load / Math.pow(c.size, 1.7)), sv = 0;
+    for (const e of c.eq) { sv += savePer(e, c, h); if (e.id === 'tank') P += c.P * e.v / 100; if (e.id === 'wisp') P += c.P * 0.5 * e.v / 100; if (e.id === 'devil') P += c.P * e.v / 100; if (e.id === 'pact') bz = Math.min(100, bz + e.v * 3); if (e.id === 'warmer') P += rate * SPEED * e.v; }
+    rate = Math.max(rate * 0.25, rate - sv); const bq = Math.min(100, bz + c.front), cap = P * (1 - bq / 100) + P * bq / 100 * c.be, px = cap / rate; let gate = s.gateHp; for (const e of c.eq) if (e.id === 'powder') gate -= gateHpOf(s.gate) * e.v / 100;
+    const left = cap - LEN * rate, lo = loOf(s.gate), hi = stratumOf(s.gate).to; let m = lo + (hi - lo) * Math.min(1, px / LEN);
+    if (left >= gate) { let more = left - gate; for (let k = s.gate + 1; k < s.gate + 4 && more > 0; k++) { const r2 = rate * hardOf(k) / h, a = loOf(k), b = stratumOf(k).to; m = a + (b - a) * Math.min(1, more / r2 / LEN); more -= LEN * r2 + gateHpOf(k); } }
+    return { m: Math.round(m), broke: left >= gate, gate: left > 0 ? Math.min(1, left / Math.max(1, gate)) : 0, rate, cap };
+}
+/* ---------- 지형 ---------- */
+const O_ROCK = 1, O_HARD = 2, O_ORE = 3, O_GEM = 4, O_CRATE = 5, O_CHIME = 6, O_MON = 7;
+const DRILL_R = 24, GATE_H = 60, STONE_R = [10, 16, 24, 34], STONE_M = [2, 5, 11, 26];
+const MONS = [{ r: 15, cost: 40, money: 5 }, { r: 22, cost: 80, money: 8 }, { r: 20, cost: 60, money: 6 }, { r: 22, cost: 75, money: 8 }, { r: 26, cost: 190, money: 20 }];
+const MON_ID = ['grub', 'mole', 'olm', 'centi', 'worm'], MON_AT = [[0, 0, 1], [0, 2, 2, 1], [1, 3, 3, 0], [3, 3, 4, 0], [3, 4, 2, 3], [3, 4, 4, 1]];
+/* 땅을 가로 셋, 세로 열둘로 나눠 저마다 다른 것을 채운다. 어디로 갈지는 조종으로 고른다 */
+const ZONES = ['ore', 'ore', 'ore', 'mon', 'mon', 'gem', 'chime', 'cave', 'cave', 'rock', 'rock', 'plain', 'plain'];
+const WAVE = 105;   // 울림 물결이 닿는 거리
+function makeLayer(k, r, ore, more, ring) {
+    const L = { k, len: LEN, objs: [], caves: [], h: hardOf(k) }, a = L.objs, z = Math.min(k, 6), BH = 200, CW = 144;
+    const put = (t, rad, v, m, gap, x, y) => { if (x < rad * 0.6 || x > WORLD_W - rad * 0.6 || y < 110 || y > LEN - 30) return null; for (const o of a) { const d = o.r + rad + gap; if ((o.x - x) ** 2 + (o.y - y) ** 2 < d * d) return null; } const o = { t, x, y, r: rad, v, m, alive: true, ph: r.f(), dir: r.f() < 0.5 ? -1 : 1, melt: 0 }; a.push(o); return o; };
+    const some = (n, f) => { for (let i = 0; i < n; i++) for (let q = 0; q < 6; q++) if (f()) break; };
+    const crateAt = 3 + r.i(6), crateCol = r.i(3);
+    for (let b = 0; b < LEN / BH; b++) {
+        const row = r.shuffle(more && r.f() < 0.6 ? ['ore'].concat(ZONES) : ZONES).slice(0, 3); if (ring && row.indexOf('chime') < 0 && r.f() < 0.35) row[r.i(3)] = 'chime'; if (b === crateAt) row[crateCol] = 'crate';
+        for (let c = 0; c < 3; c++) {
+            const x0 = c * CW, y0 = b * BH, X = () => x0 + 6 + r.f() * (CW - 12), Y = () => y0 + 6 + r.f() * (BH - 12), t = row[c], rock = (n, big) => some(n, () => { const q = r.f() + (big || 0), i = q < 0.32 ? 0 : q < 0.64 ? 1 : q < 0.92 ? 2 : 3; return put(O_ROCK, STONE_R[i], r.i(3), i, 5, X(), Y()); });
+            const vein = () => { let x = X(), y = Y(), w = r.f() * 6.28; for (let n = 4 + r.i(3); n > 0; n--) { put(O_ORE, 7, r.i(3), 0, -1, x, y); w += (r.f() - 0.5) * 1.6; x += Math.cos(w) * 14; y += Math.sin(w) * 14; } };
+            if (t === 'crate') { const x = x0 + CW / 2, y = y0 + BH / 2; put(O_CRATE, 13, 0, 0, 2, x, y); for (let j = 0; j < 5; j++) { const q = j / 5 * 6.28 + r.f(); put(O_ROCK, 16, r.i(3), 1, -4, x + Math.cos(q) * 37, y + Math.sin(q) * 37); } }
+            else if (t === 'ore') { some(Math.round(2 * ore), () => { vein(); return true; }); if (r.f() < 0.7) rock(1); }
+            else if (t === 'mon') { some(2 + (r.f() < 0.4 ? 1 : 0), () => { const ids = MON_AT[k % 6], id = ids[r.i(ids.length)], o = put(O_MON, MONS[id].r, 0, id, 10, X(), Y()); if (o) L.caves.push({ x: o.x, y: o.y, rx: MONS[id].r + 12, ry: MONS[id].r * 0.8 + 6 }); return o; }); if (r.f() < 0.4) rock(1); }
+            else if (t === 'gem') { rock(2, 0.25); some(3, () => put(O_GEM, 7, r.i(3), 0, 1, X(), Y())); }
+            else if (t === 'chime') { const x = x0 + 40 + r.f() * (CW - 80), y = y0 + 50 + r.f() * (BH - 100), c = put(O_CHIME, 14, 0, 0, 4, x, y); if (c) { const a0 = r.f() * 6.28; for (let j = 0; j < 5; j++) { const q = a0 + j * 1.256 + r.f() * 0.5, m = j === 0 ? 3 : 1 + r.i(2), d = STONE_R[m] + 30 + r.f() * 22; put(O_ROCK, STONE_R[m], r.i(3), m, 1, x + Math.cos(q) * d, y + Math.sin(q) * d); } } }
+            else if (t === 'cave') { const x = x0 + CW / 2, y = y0 + BH / 2; if (y > 160 && y < LEN - 130) L.caves.push({ x, y, rx: 44 + r.f() * 18, ry: 62 + r.f() * 26, big: true }); else rock(1); }
+            else if (t === 'rock') rock(3, 0.2); else { rock(1 + r.i(2)); if (r.f() < 0.5) vein(); }
+        }
+    }
+    for (const c of L.caves) if (c.big) for (const o of a) if (((o.x - c.x) / c.rx) ** 2 + ((o.y - c.y) / c.ry) ** 2 < 1 && o.t !== O_MON) o.alive = false;
+    for (const o of a) if (o.t === O_CHIME) for (const q of a) if (q.t === O_ROCK && Math.hypot(q.x - o.x, q.y - o.y) < WAVE + q.r * 0.5) q.ring = true;
+    L.objs = a.filter(o => o.alive).sort((p, q) => p.y - q.y); return L;
+}
+/* 갈아서 부수는 데 걸리는 시간(초). 클수록 오래, 드릴이 클수록 금방 */
+function timeOf(o, fx) { const k = Math.pow(fx.size, 2.2) * (1 + fx.rock / 100) * (fx.bo ? 3 : 1); if (o.t === O_ROCK) return 0.0023 * o.r * o.r / k; if (o.t === O_MON) return MONS[o.m].cost * 0.004 / k; if (o.t === O_CRATE) return 0.25 / k; return 0; }
+/* 그 시간 동안 타는 연료 */
+function objCost(o, h, fx) { return timeOf(o, fx) * h * SPEED; }
+/* ---------- 상점 ---------- */
+function owned(s, id) { let n = 0; for (const p of s.ship.concat(s.store)) if (p.id === id && p.lv < 3) n++; return n; }
+function poolOf(s, r) { return PKEYS.filter(id => (PARTS[id].f === 'N' || s.fams.indexOf(PARTS[id].f) >= 0) && (r === 0 || PARTS[id].r === r)); }
+/* 등급 뽑기. 전설은 안 나올수록 조금씩 잘 나온다 */
+function rollRank(s, lucky) { const z = Math.min(s.gate, 3) / 3, k = lucky ? 1.8 : 1, o4 = (0.013 + 0.024 * z + (s.pity || 0) * 0.0012) * k, o3 = (0.07 + 0.11 * z) * k, o2 = 0.3 + 0.1 * z, x = s.r.f(), r = x < o4 ? 4 : x < o4 + o3 ? 3 : x < o4 + o3 + o2 ? 2 : 1; s.pity = r === 4 ? 0 : (s.pity || 0) + 1; return r; }
+function rollPart(s, lucky) { let p = poolOf(s, rollRank(s, lucky)); const own = p.filter(id => owned(s, id) > 0); if (own.length > 0 && s.r.f() < 0.3) p = own; if (p.length === 0) p = poolOf(s, 0); return p[s.r.i(p.length)]; }
+const litOf = s0 => { const s = { cells: s0.cells, ship: goodParts(s0) }; const o = occMap(s); let n = 0; for (const p of s.ship) for (const q of starState(s, p, o)) if (q.on && q.st !== 'empty') n++; return n; };
+/* 이 부품을 어딘가 놓으면 별이 켜지나 */
+function fits(s, id) { if (isX(id)) return false; const n0_ = litOf(s), p = { id, uid: -9, lv: 1, x: 0, y: 0, rot: 0 }; for (let rot = 0; rot < 4; rot++) for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (spotOk(s, id, rot, x, y, -9) === 2) { p.x = x; p.y = y; p.rot = rot; s.ship.push(p); const n = litOf(s); s.ship.pop(); if (n > n0_) return true; } return false; }
+const freeCell = s => s.nCells < GW * GH - 3;
+function fillShop(s) {
+    s.shop = []; for (let i = 0; i < 3; i++) { let id = rollPart(s, false), g = 0; while (s.shop.some(o => o.id === id) && g++ < 12) id = rollPart(s, false); s.shop.push({ id, sold: false, rot: 0 }); }
+    const big = s.shop.filter(o => PARTS[o.id].c.length >= 5 && PARTS[o.id].r < 4), sub = s.shop.some(o => PARTS[o.id].c.length <= 2); if (big.length > 1 || !sub) { const o = big[1] || s.shop.find(q => PARTS[q.id].r < 3), q = poolOf(s, 0).filter(id => PARTS[id].c.length <= 2 && PARTS[id].r <= 2 && !s.shop.some(x => x.id === id)); if (o && q.length > 0) o.id = q[s.r.i(q.length)]; }
+    if (hasRelic(s, 'twin')) { const a = s.ship.concat(s.store).filter(p => p.lv < 3 && !isX(p.id)); if (a.length > 0) s.shop[0].id = a[s.r.i(a.length)].id; }
+    let x = -1; if (freeCell(s)) { for (let i = 1; i < 3; i++) if (x < 0 && s.r.f() < X_CHANCE * 1.5) x = i; if (x < 0 && s.dry >= X_DRY) x = 2; }
+    if (x >= 0) s.shop[x].id = XKEYS[s.r.i(XKEYS.length)];
+    if (!s.shop.some(o => fits(s, o.id))) for (const id of s.r.shuffle(poolOf(s, 1).concat(poolOf(s, 2)))) if (fits(s, id)) { s.shop[x === 0 ? 1 : 0].id = id; break; }
+    for (const o of s.shop) o.fit = fits(s, o.id); return x >= 0;
+}
+function openShop(s) { s.rolls = 0; const had = fillShop(s); s.dry = had ? 0 : s.dry + 1; }
+const rollsLeft = s => (hasRelic(s, 'regular') ? 2 : 1) - s.rolls, rollCost = s => s.rolls === 0 && hasRelic(s, 'regular') ? 0 : 20;
+function reroll(s) { const c = rollCost(s); if (rollsLeft(s) <= 0 || s.money < c) return false; s.money -= c; s.rolls++; if (fillShop(s)) s.dry = 0; return true; }
+function dropPart(s, uid) { for (const a of [s.ship, s.store]) { const i = a.findIndex(p => p.uid === uid); if (i >= 0) { a.splice(i, 1); return; } } }
+/* 같은 부품 2개(등급도 같아야 함)를 하나로. 배에 실린 것이 자리를 지킨다 */
+function mergeAll(s) { const done = []; for (let go = true; go;) { go = false; const all = s.ship.concat(s.store); for (let i = 0; i < all.length && !go; i++) for (let j = i + 1; j < all.length; j++) { const a = all[i], b = all[j]; if (a.id === b.id && a.lv === b.lv && a.lv < 3 && !isX(a.id)) { a.lv++; a.paid += b.paid; dropPart(s, b.uid); done.push(a); go = true; break; } } } return done; }
+/* 제일 멀리 가는 자리에 단다 */
+function autoSpot(s, p) { let b = -1, at = [0, 0, 0]; s.ship.push(p); for (let rot = 0; rot < 4; rot++) for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (spotOk(s, p.id, rot, x, y, p.uid) === 2) { p.x = x; p.y = y; p.rot = rot; const c = calc(s), v = score(s, c); if (v > b) { b = v; at = [x, y, rot]; } } if (b < 0) { s.ship.pop(); p.x = p.y = p.rot = 0; return false; } p.x = at[0]; p.y = at[1]; p.rot = at[2]; return true; }
+function score(s, c) { const e = estimate(s, c); let m = 0; for (const q of c.eq) m += q.lit * 0.5; return c.P / e.rate + m; }
+/* 부품을 하나 얻는다: 합체, 창고, 배 차례로 자리를 찾는다 */
+function gain(s, id, lv) { const p = mkPart(s, id, lv || 1); if (!isX(id) && s.ship.concat(s.store).some(q => q.id === id && q.lv === p.lv && q.lv < 3)) { s.store.push(p); return p; } if (!isX(id) && autoSpot(s, p)) return p; if (s.store.length < s.storeMax) { s.store.push(p); return p; } return null; }
+/* 문 보상: 코어 부품 하나, 유물 하나, 확장 칸 하나 */
+function relicsFor(s) { const big = s.r.shuffle(PKEYS.filter(id => roleOf(id) === '코어' && (s.fams.indexOf(PARTS[id].f) >= 0 || PARTS[id].f === 'N') && PARTS[id].r < 4)), p = s.r.shuffle(RKEYS.filter(k => !hasRelic(s, k))).slice(0, big.length ? 1 : 2); if (big.length) p.unshift(big[0]); if (freeCell(s)) p.push(['x4', 'x4t', 'x5'][s.r.i(3)]); return p; }
+function cratesFor(s) { const o = []; let g = 0; while (o.length < 2 && g++ < 40) { const id = rollPart(s, true); if (o.indexOf(id) < 0) o.push(id); } return o; }
+function takeRelic(s, r) { s.relics.push(r); if (r === 'bench') s.storeMax += 2; if (r === 'bank') s.money += 250; }
+function breakGate(s) { const b = 60 + (s.tries - 1) * 20; s.gate++; s.gateHp = gateHpOf(s.gate); s.tries = triesOf(s.gate); return b; }
+/* ---------- 숫자 표기 ---------- */
+const UNIT = ['', '만', '억', '조', '경'];
+function comma(n) { return Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+function fmt(n) { if (n < 10000) return comma(n); let u = 0, x = n; while (x >= 10000 && u < UNIT.length - 1) { x /= 10000; u++; } return (x >= 100 ? comma(x) : String(Math.floor(x * 10) / 10)) + UNIT[u]; }
+function fmtMul(m) { return String(Math.round(m * 100) / 100); }
+
+"use strict";
+const WHITE = 0xffffff, INK = 0x120d16, CREAM = 0xf6ead0, DIM = 0xa8949c, GOLD = 0xf5c042, SKY = 0x7cc4f0, RED = 0xe8573c, GREEN = 0x9cd68a, ORANGE = 0xffa764, VIOLET = 0xd09af0;
+const FCOL = { F: 0xffa060, E: 0x86ccf6, G: 0xc6d0d6, C: 0xd6a2f2, M: 0xf5c84c, X: 0x9cd68a, any: 0xf6ead0, empty: 0xd6a2f2, N: 0xeadfc8 };
+const CHIPC = [[0x4a2d22, 0x86543a, 0xc99567], [0x2b3d2e, 0x50694a, 0x9cb780], [0x3b3d4e, 0x757b8e, 0xc5cccf], [0xa1733f, 0xddb46a, 0xfbe8b4], [0x35202a, 0x85523f, 0xfcc04a], [0x45474f, 0x7c7e86, 0xc6c7c6]];
+function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function rndi(n) { return Math.min(n - 1, Math.floor(Math.random() * n)); }
+function log2(x) { return Math.log(x) / 0.6931471805599453; }
+function easeOut(t) { const u = 1 - clamp(t, 0, 1); return 1 - u * u * u; }
+function back(t) { const u = clamp(t, 0, 1) - 1; return 1 + 2.7 * u * u * u + 1.7 * u * u; }
+function wave(n) { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }
+const GR = [];
+let grI = 0;
+const GR_MAX = 900;
+function grain(k, x, y, vx, vy, m, s, c, g) {
+    if (GR.length < GR_MAX)
+        GR.push({ on: false, k: 0, x: 0, y: 0, vx: 0, vy: 0, t: 0, m: 1, s: 1, c: 0, r: 0, vr: 0, g: 0, n: '' });
+    grI = (grI + 1) % GR.length;
+    const p = GR[grI];
+    p.on = true;
+    p.k = k;
+    p.x = x;
+    p.y = y;
+    p.vx = vx;
+    p.vy = vy;
+    p.t = 0;
+    p.m = m;
+    p.s = s;
+    p.c = c;
+    p.g = g;
+    p.r = Math.random() * 6.28;
+    p.vr = rnd(-9, 9);
+    p.n = '';
+    return p;
+}
+function stepGrains(dt) {
+    for (const p of GR) {
+        if (!p.on)
+            continue;
+        p.t += dt;
+        if (p.t >= p.m) {
+            p.on = false;
+            continue;
+        }
+        p.vy -= p.g * dt;
+        const d = p.k === 2 ? 1 - 3 * dt : 1 - 0.8 * dt;
+        p.vx *= d;
+        p.vy *= d;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.r += p.vr * dt;
+    }
+}
+function drawGrains(cam, lo, hi) {
+    const H = PF.VH;
+    for (const p of GR) {
+        if (!p.on || p.k < lo || p.k > hi)
+            continue;
+        const y = H - (p.y - cam);
+        if (y < -20 || y > H + 20)
+            continue;
+        const u = p.t / p.m;
+        if (p.k === 0) {
+            const s = Math.max(1, Math.round(p.s * (1 - u * 0.6)));
+            PF.rect(Math.round(p.x), Math.round(y), s, s, p.c, 1);
+        }
+        else if (p.k === 1)
+            PF.sprx(p.n, Math.round(p.x), Math.round(y), p.r, 1, 1, WHITE, 1);
+        else if (p.k === 6)
+            PF.sprx(p.n, Math.round(p.x), Math.round(y), p.r, p.s, p.s, WHITE, u < 0.7 ? 1 : (1 - u) * 3.3);
+        else if (p.k === 2) {
+            const i = p.s > 1.4 ? 2 : p.s > 0.8 ? 1 : 0;
+            PF.sprx('puff' + (u < 0.35 ? i : Math.max(0, i - 1)), Math.round(p.x), Math.round(y), 0, 1, 1, p.c, u < 0.55 ? 1 : (1 - u) * 1.8);
+        }
+        else if (p.k === 3) {
+            const l = Math.min(12, Math.sqrt(p.vx * p.vx + p.vy * p.vy) * 0.028) + 1;
+            PF.bit(p.x, y, l, p.s, Math.atan2(-p.vy, p.vx), u < 0.4 ? 0xfff3b0 : p.c, 1);
+        }
+        else if (p.k === 4) {
+            const s = Math.max(1, Math.round(p.s * (1 - u)));
+            const c = u < 0.25 ? 0xfff3b0 : u < 0.5 ? p.c : u < 0.75 ? 0xc8411f : 0x5a231a;
+            PF.rect(Math.round(p.x - s / 2), Math.round(y - s / 2), s, s, c, 1);
+        }
+        else if (p.k === 5) {
+            const n = 26, r = p.s * easeOut(u);
+            for (let i = 0; i < n; i++) {
+                const a = i / n * 6.283;
+                PF.bit(p.x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.27, Math.max(1, 5 * (1 - u)), a + 1.571, p.c, 1);
+            }
+        }
+    }
+}
+/* 큰 조각: 바위가 쩍 갈라져 덩어리로 튄다 */
+function chunks(k, x, y, n, r, pow) { for (let i = 0; i < n; i++) { const a = i / n * 6.28 + rnd(-0.3, 0.3), v = pow * rnd(0.6, 1.1), p = grain(6, x + Math.cos(a) * r * 0.4, y + Math.sin(a) * r * 0.4, Math.cos(a) * v, Math.sin(a) * v + pow * 0.5, rnd(0.55, 0.95), rnd(0.28, 0.5) * r / 16, WHITE, 760); p.n = 'st' + (k % 6) + '0' + rndi(3); } }
+function debris(k, x, y, n, pow, hard) {
+    const c = CHIPC[k % 6];
+    for (let i = 0; i < n; i++) {
+        const a = rnd(0, 6.28), v = pow * rnd(0.25, 1);
+        if (Math.random() < 0.4) {
+            const p = grain(1, x + Math.cos(a) * 5, y + Math.sin(a) * 5, Math.cos(a) * v, Math.sin(a) * v + pow * 0.3, rnd(0.45, 1), 1, WHITE, 620);
+            p.n = (hard ? 'chiph' : 'chip' + (k % 6)) + rndi(4);
+        }
+        else
+            grain(0, x + Math.cos(a) * 5, y + Math.sin(a) * 5, Math.cos(a) * v, Math.sin(a) * v + pow * 0.3, rnd(0.3, 0.8), rnd(1, 4), hard ? 0x94b8d2 : c[rndi(3)], 620);
+    }
+}
+function sparks(x, y, n, pow, c) { for (let i = 0; i < n; i++) {
+    const a = rnd(0, 6.28), v = pow * rnd(0.3, 1);
+    grain(3, x, y, Math.cos(a) * v, Math.sin(a) * v, rnd(0.12, 0.42), Math.random() < 0.3 ? 2 : 1, c, 420);
+} }
+function dust(x, y, n, pow, c) { for (let i = 0; i < n; i++) {
+    const a = rnd(0, 6.28);
+    grain(2, x + Math.cos(a) * 6, y + Math.sin(a) * 6, Math.cos(a) * pow * rnd(0.3, 1), Math.sin(a) * pow * rnd(0.3, 1), rnd(0.3, 0.8), rnd(0.4, 2), c, -20);
+} }
+function ring(x, y, r, c, m) { grain(5, x, y, 0, 0, m, r, c, 0); }
+let POPS = [];
+function pop(s, x, y, f, c, m, sc) { POPS.push({ s, x, y, vy: -26, t: 0, m, f, c, sc }); if (POPS.length > 26)
+    POPS.splice(0, 1); }
+function stepPops(dt) { let j = 0; for (let i = 0; i < POPS.length; i++) {
+    const p = POPS[i];
+    p.t += dt;
+    p.y += p.vy * dt;
+    p.vy *= 1 - 3 * dt;
+    if (p.t < p.m) {
+        POPS[j] = p;
+        j++;
+    }
+} if (j < POPS.length)
+    POPS.splice(j, POPS.length - j); }
+function drawPops() { for (const p of POPS) {
+    const u = p.t / p.m, s = p.sc * (p.t < 0.14 ? 0.4 + 0.9 * easeOut(p.t / 0.14) : p.t < 0.22 ? lerp(1.3, 1, (p.t - 0.14) / 0.08) : 1);
+    const a = u > 0.75 ? (1 - u) * 4 : 1;
+    if (p.f < 2)
+        shadowx(p.s, Math.round(p.x), Math.round(p.y), p.f, s, a);
+    PF.textx(p.s, Math.round(p.x), Math.round(p.y), p.f, s, 0, p.c, a);
+} }
+function shadowx(s, x, y, f, sc, a) { for (let i = 0; i < 4; i++)
+    PF.textx(s, x + (i === 0 ? -1 : i === 1 ? 1 : 0), y + (i === 2 ? -1 : i === 3 ? 1 : 0), f, sc, 0, INK, a); }
+/* 땅 위에 얹는 작은 글자: 어두운 테두리를 둘러 읽히게 한다 */
+function label(s, x, y, f, c, a, al) { for (let i = 0; i < 8; i++)
+    PF.text(s, x + [-1, 1, 0, 0, -1, 1, -1, 1][i], y + [0, 0, -1, 1, -1, -1, 1, 1][i], f, INK, a, al); PF.text(s, x, y, f, c, a, al); }
+let COINS = [];
+let coinPop = 0;
+function coin(x, y, n, v, tx, ty) { for (let i = 0; i < n && COINS.length < 60; i++) {
+    const a = rnd(0, 6.28), p = rnd(40, 150);
+    COINS.push({ x, y, vx: Math.cos(a) * p, vy: Math.sin(a) * p - 40, t: -rnd(0, 0.12), v: i === 0 ? v : 0, tx, ty });
+} }
+function stepCoins(dt) {
+    let j = 0;
+    for (let i = 0; i < COINS.length; i++) {
+        const c = COINS[i];
+        c.t += dt;
+        const k = clamp(c.t * 3, 0, 1);
+        c.vx = lerp(c.vx, (c.tx - c.x) * 9, k * Math.min(1, dt * 14));
+        c.vy = lerp(c.vy, (c.ty - c.y) * 9, k * Math.min(1, dt * 14));
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        if (c.t > 0.2 && Math.abs(c.x - c.tx) + Math.abs(c.y - c.ty) < 12 || c.t > 1.4) {
+            coinPop = 1;
+            if (c.v > 0)
+                sfx('coin', 0.28, rnd(0.95, 1.1));
+        }
+        else {
+            COINS[j] = c;
+            j++;
+        }
+    }
+    if (j < COINS.length)
+        COINS.splice(j, COINS.length - j);
+    coinPop = Math.max(0, coinPop - dt * 7);
+}
+function drawCoins() { for (const c of COINS)
+    PF.sprx('coin' + (Math.floor(c.t * 18 + c.x) % 4 + 4) % 4, Math.round(c.x), Math.round(c.y), 0, 1, 1, WHITE, 1); }
+/* ---------- 화면 흔들림, 번쩍임, 멈칫 ---------- */
+let zoom = 0, shake = 0, split = 0, flash = 0, flashC = WHITE, freeze = 0, clockT = 0;
+function hit(sh, sp, fz) { shake = Math.max(shake, sh); split = Math.max(split, sp * 0.45); freeze = Math.max(freeze, fz); }
+function blink(a, c) { flash = Math.max(flash, a); flashC = c; }
+function punch(z) { zoom = Math.max(zoom, z); }
+function stepFeel(dt) { zoom = Math.max(0, zoom - dt * (0.05 + zoom * 7)); shake = Math.max(0, shake - dt * (8 + shake * 5)); split = Math.max(0, split - dt * (3 + split * 5)); flash = Math.max(0, flash - dt * 3.4); }
+const lastPlay = {};
+function sfx(n, v, r) { if (DEMO)
+    return; const l = lastPlay[n]; if (l !== undefined && clockT - l < 0.028)
+    return; lastPlay[n] = clockT; PF.play(n, v, r); }
+
+"use strict";
+const KEYLOOK = { furnace: 'fire', flame: 'fire', powder: 'fire', coil: 'volt', rod: 'volt', amp: 'volt', storm: 'volt', cell: 'volt', fusebox: 'volt', dynamo: 'volt', ember: 'fire', lava: 'fire', press: 'saw', pact: 'curse', lantern: 'curse', sprayer: 'gold', ingot: 'gold', shaft: 'saw', spring: 'saw', heart: 'curse', rage: 'curse', wisp: 'curse', leech: 'curse', engine: 'gold', plate: 'gold', safe: 'gold', piggy: 'gold', sun: 'fire', tesla: 'volt', titan: 'saw', devil: 'curse', hole: 'curse', midas: 'gold' };
+function lookOf(s) {
+    const l = { fire: false, volt: false, saw: false, curse: false, gold: false };
+    for (const p of s.ship) {
+        const k = KEYLOOK[p.id];
+        if (k === 'fire' || (p.id === 'boiler' && p.lv >= 2))
+            l.fire = true;
+        if (k === 'volt')
+            l.volt = true;
+        if (k === 'saw')
+            l.saw = true;
+        if (k === 'curse')
+            l.curse = true;
+        if (k === 'gold')
+            l.gold = true;
+    }
+    return l;
+}
+function lookKey(l) { return (l.fire ? 'F' : '-') + (l.volt ? 'E' : '-') + (l.saw ? 'S' : '-') + (l.curse ? 'C' : '-') + (l.gold ? 'G' : '-'); }
+/* (tx,ty)는 드릴 끝. rot 은 기울기(라디안), jet 0~2 는 불꽃 세기 */
+let DS = 1;   // 드릴 크기. 드릴만 아래를 붙들고 커진다
+function shipPart(n, tx, ty, rot, sc, a) {
+    const an = ANCH[n], k = n.startsWith('tip') ? DS : 1, h = PF.sh(n), ox = (an[0] + PF.sw(n) / 2) * sc, oy = (an[1] + 52 + h - h / 2 * k) * sc, c = Math.cos(rot), s = Math.sin(rot);
+    PF.sprx(n, tx + ox * c - oy * s, ty + ox * s + oy * c, rot, sc * k, sc * k, WHITE, a);
+}
+function drawShip(l, tx, ty, rot, sc, spin, jet, t) {
+    const c = Math.cos(rot), s = Math.sin(rot), at = (ox, oy) => [tx + (ox * c - oy * s) * sc, ty + (ox * s + oy * c) * sc];
+    const f = Math.floor(t * 16) % 3, col = l.curse ? 'C' : l.volt ? 'E' : 'A';
+    if (jet > 0.02) {
+        const w = (0.8 + 0.25 * Math.min(jet, 1.4)) * sc, h = (0.35 + 0.65 * jet) * sc, q = at(0, 95 + 22 * h / sc);
+        PF.sprx('jet' + col + f, q[0], q[1], rot, w, h, WHITE, 1);
+        if (l.fire)
+            for (const sx of [-25, 25]) {
+                const e = at(sx, 94 + 10 * jet);
+                PF.sprx('jet' + (l.curse ? 'C' : 'A') + (f + 1) % 3, e[0], e[1], rot, 0.45 * sc, 0.42 * jet * sc + 0.05, WHITE, 1);
+            }
+    }
+    if (l.saw)
+        for (const sx of [-25, 25]) {
+            const e = at(sx, 62);
+            PF.sprx('saw' + Math.floor(spin * 9) % 2, e[0], e[1], spin * 2 * (sx > 0 ? 1 : -1), sc, sc, WHITE, 1);
+        }
+    shipPart('body' + (l.gold ? (l.curse ? 'GC' : 'G') : l.curse ? 'C' : 'A'), tx, ty, rot, sc, 1);
+    shipPart('tip' + (l.fire ? 'F' : l.gold ? 'G' : 'A') + (Math.floor(spin * 6) % 6), tx, ty, rot, sc, 1);
+    shipPart('win' + (l.curse ? 'C' : l.volt ? 'E' : l.fire ? 'F' : 'A'), tx, ty, rot, sc, 1);
+    if (l.fire)
+        shipPart('addF', tx, ty, rot, sc, 1);
+    if (l.volt) {
+        shipPart('addE', tx, ty, rot, sc, 1);
+        const n = Math.floor(t * 20);
+        for (let b = 0; b < 2; b++) {
+            let y0 = 34 + b * 4;
+            for (let i = 0; i < 8; i++) {
+                const y1 = 34 + (wave(n * 1.3 + i * 7 + b * 31) - 0.5) * 12, p = at(-21 + i * 5.4 + 2.7, (y0 + y1) / 2);
+                PF.bit(p[0], p[1], Math.sqrt(29 + (y1 - y0) * (y1 - y0)) * sc, 1, rot + Math.atan2(y1 - y0, 5.4), b === 0 ? 0xf4ffff : 0x58a8ea, 1);
+                y0 = y1;
+            }
+        }
+    }
+}
+
+
+"use strict";
+/* 비행: 뚫고, 멈춰서 고르고, 부품이 일하는 모습을 보여준다 */
+const V = {};
+let LY = [], BASE = [], LOW = [], PATH = [], PATHW = [], GA = [], C0, RUN, LOOK, G0 = 0, EQ = [], ZAPS = [], FL = [];
+let mLo = 0, mHi = 0, SPOTS = [];
+const AMB = [[0.80, 0.74, 0.76], [0.66, 0.76, 0.70], [0.68, 0.72, 0.84], [0.90, 0.83, 0.76], [0.46, 0.36, 0.40], [0.74, 0.76, 0.82]];
+function tipSY() { return Math.floor(PF.VH * 0.44); }
+function camOf() { return Math.floor(V.y - (PF.VH - tipSY())); }
+/* 세계 좌표를 글자 화면 좌표로 */
+function toSY(y) { return (PF.VH - (y - camOf())) / PF.Z; }
+function toSX(x) { return clamp((x - PF.cx) / PF.Z, 14, 202); }
+function popAt(t, x, y, f, c, m, sc) { pop(t, toSX(x), toSY(y), f, c, m, sc); }
+function pathAt(y) { const i = clamp(Math.floor(y / 6), 0, PATH.length - 1); return PATH.length === 0 ? MID : PATH[i]; }
+function syncMask() {
+    const c = camOf(), lo = c - 40, hi = c + PF.VH + 100;
+    if (lo > mHi || hi < mLo) {
+        mLo = lo;
+        mHi = lo;
+    }
+    if (hi > mHi) {
+        reveal(mHi, hi);
+        mHi = hi;
+    }
+    if (lo < mLo) {
+        reveal(lo, mLo);
+        mLo = lo;
+    }
+    if (mHi - mLo > 960) {
+        if (V.mode === 4)
+            mHi = mLo + 960;
+        else
+            mLo = mHi - 960;
+    }
+}
+const MONC = [[0xf1e2bd, 0xdcc496, 0xb79a6d], [0x66504e, 0x48343a, 0xdc8b80], [0xf3b8a2, 0xdc8b80, 0xffe3cf], [0x9c4a28, 0xc97b3d, 0xefb876], [0xb96a55, 0xdc9a76, 0x8d4440]];
+function drawPad(y0) {
+    const y = Math.round(y0) + 106; PF.rect(0, y, WORLD_W, 500, 0x1a131c, 1); PF.rect(0, y, WORLD_W, 2, 0x7b6470, 1); PF.nine('btng', MID - 42, y - 4, 84, 14, WHITE, 1); for (let i = 0; i < 5; i++) PF.rect(MID - 34 + i * 16, y + 1, 8, 3, i % 2 === 0 ? 0xf0b52c : 0x2b2029, 1);
+    for (const x of [MID - 86, MID + 82]) { PF.rect(x - 3, y - 92, 6, 92, 0x3a2d3a, 1); PF.rect(x - 3, y - 92, 2, 92, 0x5c4857, 1); PF.sprx('glow', x, y - 92, 0, 0.7, 0.7, 0xffc870, 1); PF.nine('btn', x - 6, y - 98, 12, 12, WHITE, 1); }
+}
+const ev = (id) => EQ.filter(e => e.id === id);
+function bv(e) { const d = PARTS[e.id]; return d.inv ? Math.max(0.15, e.v) : e.v; }
+const tipUp = () => 43 * (V.size - 1);   // 커진 드릴이 위로 더 나온 길이
+function addLayer() { const k = LY.length === 0 ? G0 : LY.length; LY[k] = makeLayer(k, RUN.r, hasRelic(RUN, 'lamp') ? 1.5 : 1, EQ.some(e => e.id === 'finder'), EQ.some(e => e.id === 'fork')); BASE[k] = k === G0 ? 0 : BASE[k - 1] + LEN + GATE_H; LOW[k] = 0; GA[k] = { t: k < V.g0 ? 9 : -1, x: MID }; }
+function layerAt(y) { let j = G0; while (j < LY.length - 1 && y >= BASE[j + 1]) j++; return j; }
+function depthOf(y) { if (y <= 0) return loOf(G0); const j = layerAt(y); return Math.floor(lerp(loOf(j), stratumOf(j).to, clamp((y - BASE[j]) / LY[j].len, 0, 1))); }
+function reveal(a, b) {
+    PF.band(a, b); if (a < 24) { PF.stamp(MID, -70, 92, 78); PF.stamp(MID, -14, 34, 34); }
+    for (let j = G0; j < LY.length; j++) { if (BASE[j] > b + 100 || BASE[j] + LEN + GATE_H < a - 100) continue; for (const c of LY[j].caves) { const y = BASE[j] + c.y; if (y > a - 100 && y < b + 100) PF.stamp(c.x, y, c.rx, c.ry); } const g = BASE[j] + LEN + GATE_H / 2; if (GA[j].t >= 0 && g > a - 90 && g < b + 90) PF.stamp(GA[j].x, g, 76, 46); }
+    const i0 = Math.max(0, Math.floor((a - 90) / 6)), i1 = Math.min(PATH.length - 1, Math.floor((b + 90) / 6), Math.floor((V.topY - 34) / 6)); for (let i = i0; i <= i1; i++) { const w = PATHW[i]; PF.stamp(PATH[i], i * 6, 25 * w + wave(i) * 3, 25 * w + wave(i) * 3); }
+}
+function carve() {
+    const c = Math.cos(V.rot), s = Math.sin(V.rot), S = V.size, up = tipUp();
+    for (let i = 0; i < 7; i++) { const u = i / 6, d = 3 + u * 42 * S - up, r = (4 + 21 * Math.pow(u, 0.7)) * S; PF.stamp(V.x - s * d, V.y - c * (d + r * 0.4), r, r); }
+    PF.stamp(V.x - s * 62, V.y - c * 62, 24, 24); PF.stamp(V.x - s * 84, V.y - c * 84, 22, 22);
+}
+function startFly(s, c) {
+    RUN = s; C0 = c; LOOK = lookOf(s); G0 = 0; LY = []; BASE = []; LOW = []; PATH = []; PATHW = []; GA = []; SPOTS = []; ZAPS = []; FL = []; PF.view(1.5);
+    EQ = c.eq.map(e => Object.assign({}, e, { cd: 0.6 + Math.random() * 0.8, n: 0, val: 0, won: 0, w: 0, fl: 0, msg: '', msgT: 0, done: false }));
+    Object.assign(V, { P: c.P, peak: c.P, P0: c.P, disp: c.P, g0: s.gate, rush: s.gate > 0, rf: 0, waves: [], x: MID, tx: MID, y: -12, v: 160, rot: 0, k: G0, mode: 0, t: 0, mt: 0, spin: 0, jet: 1.3, slow: 1, money: 0, earn: 0, crates: 0, broke: 0, topY: 0, oreN: 0, oreT: 0, dirt: 0, name: '', nameT: 0, hurt: 0, dash: 0, dashT: 2, zaps: 0, zapN: 0, grind: 0, load: 0, spent: 0, size: c.size, sizeUp: 0, bo: false, boT: 0, bz: c.bz, seen: 0, free: 0, rocks: 0, cx: MID - 162 });
+    for (const q of c.duos) for (const e of EQ) if (q.u.indexOf(e.uid) >= 0) { const n = q.q.name; if ((n === '맞물림' && e.id === 'chain') || (n === '뛰는 심장' && e.id === 'leech') || (n === '폭발 배기' && e.id === 'tank')) e.v *= 2; }
+    V.flip = ev('rage').length % 2 === 1 && !c.duo('귀신 들린 기관'); V.ring = 1 + ev('fork').reduce((a, e) => a + e.v, 0) / 100; V.gyro = ev('gyro').length * 45; V.stall = false; V.gr = null; V.combo = 0; V.comboT = 0; V.keep = Math.min(80, ev('damper').reduce((a, e) => a + e.v, 0)) / 100; for (const e of EQ) if (PARTS[e.id].k === 'sp') e.n = 1; V.free = ev('warmer').reduce((a, e) => a + e.v, 0); for (const e of ev('warmer')) e.n = 1; PF.cx = Math.round(V.cx);
+    V.fx = { rock: ev('shaft').reduce((a, e) => a + e.v, 0), size: V.size, bo: false };
+    /* 누가 부스트와 드릴 크기를 키웠는지: 성적표에 나눠 준다 */
+    const b = []; for (const e of EQ) { if (e.id === 'plug' || e.id === 'backfire') b.push([e, e.v / c.bsum / c.bm]); else if (e.id === 'twin') b.push([e, (1 - 1 / c.bm) * e.v / 100 / Math.max(0.01, c.bm - 1)]); else if (e.id === 'rocket') b.push([e, e.v / 100 * 0.5]); } const bt = Math.max(1, b.reduce((a, q) => a + q[1], 0.3)); V.bs = b.map(q => [q[0], q[1] / bt]);
+    for (let i = 0; i < s.gate + 2; i++) addLayer(); mLo = -999; mHi = -999; V.echo = []; V.suck = []; V.front = c.front; V.cn = 0; V.ct = 0; V.cs = 0; V.ctier = 0; for (const g of GR) g.on = false; hit(7, 3, 0); punch(0.05); PF.duck(0.5); dust(MID, -60, 26, 160, WHITE); sfx('launch', 0.9, 1);
+}
+const hNow = () => LY[V.k].h;
+/* 출발할 때마다: 켠 부품이 바뀌고 태엽이 풀린다 */
+function show(e, msg) { e.fl = 1; if (msg) { e.msg = msg; e.msgT = 0.9; } }
+function credit(e, c) { if (e) { e.n++; e.val += c; } }
+/* 연료는 시간만큼 탄다 */
+function burn(dt) { const c = hNow() * SPEED * dt * V.thrift; if (V.free > 0) { const a = ev('warmer'); for (const e of a) e.val += c / a.length; return; } V.P -= c; V.spent += c; }
+/* 드릴 크기에 보탠 부품들 */
+function sizers() { const o = []; for (const e of EQ) { if (PARTS[e.id].k === 'sz') o.push([e, e.v]); else if (e.id === 'chain') o.push([e, e.w]); else if (e.id === 'whirl' && V.bo) o.push([e, e.v]); else if (e.id === 'lantern' && V.P < V.P0 * 0.5) o.push([e, e.v]); } return o; }
+function stepSize(dt) { const a = sizers(); let w = 0; for (const q of a) w += q[1]; w = Math.min(3.2, 1 + w / 100); V.size = lerp(V.size, w, Math.min(1, dt * 7)); V.fx.size = V.size; for (const q of a) if (q[0].id === 'lantern' && !q[0].done) { q[0].done = true; q[0].n++; show(q[0], '커진다!'); sfx('overA', 0.6, 0.7); } }
+function stepBoost() {
+    const z = Math.min(100, C0.bz + V.pact()); V.bz = z; const fr = V.front > 0 && V.P > V.P0 * (1 - V.front / 100); const on = (V.P <= V.P0 * z / 100 || fr) && V.P > 0; if (on === V.bo) return; if (on && fr) { const e = ev('hyper')[0]; e.n++; e.val += V.P0 * V.front / 100 * (C0.be - 1); show(e, '시동!'); } V.bo = on; V.fx.bo = on; if (!on) return; V.boT = 0; V.seen++;
+    for (const e of ev('wisp')) if (!e.done) { e.done = true; const g = Math.random() * e.v; e.n++; e.won = Math.round(g); feed(e, g, V.x, V.y + 30); show(e, '+' + e.won + '%'); }
+    for (const e of ev('whirl')) { e.n++; show(e, '휘잉!'); } for (const q of V.bs) { q[0].n++; show(q[0], '부스트'); } pop('부스트!', 108, PF.H * 0.24, 3, 0x9fe4ff, 1.2, 1.35); hit(13, 7, 0.13); punch(0.1); PF.duck(0.75); PF.buzz(60); blink(0.5, 0xbfe8ff); sfx('overS', 1, 1.1); sfx('thud', 1, 0.8); ring(V.x, V.y - 60, 220, 0x6cc8ff, 0.6); V.slow = 0.35; for (let i = 0; i < 40; i++) grain(4, V.x + rnd(-14, 14), V.y - 110, rnd(-260, 260), -rnd(60, 420), rnd(0.3, 0.8), rnd(6, 16), 0x58c8ff, 0); ring(V.x, V.y - 60, 130, 0xbff0ff, 0.45); sparks(V.x, V.y - 100, 50, 460, 0x9ce0ff);
+}
+V.pact = () => ev('pact').reduce((a, e) => a + e.n * e.v, 0);
+function feed(e, pc, x, y) { const g = V.P0 * pc / 100; V.P += g; e.val += g; V.disp = V.P; V.peak = Math.max(V.peak, V.P); popAt('+' + fmt(Math.max(1, g)), x, y, 0, GREEN, 0.7, 1); }
+function inCave() { const L = LY[V.k], y = V.y - BASE[V.k]; if (y < 0 || y > L.len) return true; for (const c of L.caves) { const a = (V.x - c.x) / c.rx, b = (y - 8 - c.y) / c.ry; if (a * a + b * b < 1) return true; } return false; }
+function earn(n, wx, wy) {
+    if (V.rush) { V.rf += n * 0.12; if (V.rf < 1) { if (Math.random() < 0.3) coin(toSX(wx), toSY(wy), 1, 0, PF.W - 12, 13); return; } n = Math.floor(V.rf); V.rf -= n; }
+    if (V.bo) for (const e of ev('sprayer')) { const g = n * e.v / 100; e.n++; e.won += Math.round(g); n += g; show(e, '돈!'); } const m = Math.max(1, Math.round(n)); V.money += m; V.earn += m; V.combo = V.comboT > 0 ? V.combo + 1 : 0; V.comboT = 1.3; coin(toSX(wx), toSY(wy), Math.min(12, m), m, PF.W - 12, 13); if (m > 1) { popAt('+' + m, wx, wy + 16, m > 4 ? 2 : 1, GOLD, 0.95, m > 9 ? 1.3 : 1); sfx('coin', 0.5, tone(V.combo)); }
+    for (const e of ev('engine')) { e.w += m; while (e.w >= 50) { e.w -= 50; e.n++; feed(e, bv(e), V.x, V.y + 20); show(e, '연료!'); sfx('power', 0.4, 1.5); } }
+}
+/* how: 어떻게 부서졌나. e: 누가 부쉈나(없으면 드릴) */
+function breakObj(o, by, e, how) {
+    if (!o.alive) return; const y = BASE[by] + o.y, k = by % 6, c = objCost(o, LY[by].h, V.fx); o.alive = false; if (e) credit(e, c);
+    if (o.t === O_ROCK) {
+        const big = o.r / 24; comboUp(o.x, y, 1 + o.m); if (o.m >= 2) { chunks(k, o.x, y, 3 + o.m * 2, o.r, 170 + o.m * 30); ring(o.x, y, o.r * 3.2, 0xffe0a0, 0.3); } debris(k, o.x, y, Math.round(14 + big * 26), 140 + big * 150, false); dust(o.x, y, 4 + Math.round(big * 8), 80, WHITE); ring(o.x, y, o.r * 1.9, 0xf6ead0, 0.24);
+        if (how === 'melt') for (let i = 0; i < 16; i++) { const a = rnd(0, 6.28), v = rnd(20, 120); grain(4, o.x, y, Math.cos(a) * v, Math.sin(a) * v - 30, rnd(0.4, 0.9), rnd(3, 7), 0xf0802a, 160); }
+        hit(3 + big * 7, big > 0.8 ? 3.5 : 0.6, how ? (o.m === 3 ? 0.03 : 0) : [0.012, 0.03, 0.065, 0.11][o.m]); if (o.m >= 2) { punch(how ? 0.02 : 0.02 + o.m * 0.013); sfx('thud', 0.55 + o.m * 0.15, 1.25 - o.m * 0.15); SPOTS.push({ x: o.x, y, r: 60 + o.r * 2.4, t: 0, m: 0.22, c: [1.3, 0.95, 0.55] }); } if (o.m === 3) { sfx('shatter', 1, rnd(0.92, 1.05)); blink(0.16, 0xfff0d0); PF.duck(0.45); PF.buzz(35); } sfx('rock' + rndi(3), 0.6 + big * 0.5, rnd(0.95, 1.1) - big * 0.16); if (big > 0.9) sfx('crush0', 0.7, 0.7); const md = ev('midas')[0]; earn(STONE_M[o.m] * (!how && C0.duo('제재소') ? 2 : 1) * (md ? 3 : 1), o.x, y); if (md) { md.n++; md.won += STONE_M[o.m] * 2; feed(md, bv(md), o.x, y + 14); show(md, '황금!'); sparks(o.x, y, 14, 260, 0xffd860); }
+        for (const q of ev('chain')) if (q.w < q.v) { q.w = Math.min(q.v, q.w + 3); show(q, '커진다'); }
+        V.rocks++; if (V.rocks % 5 === 0) for (const q of ev('recycle')) { q.n++; feed(q, bv(q), V.x, V.y + 20); show(q, '재활용'); }
+        if (how === 'melt' && ev('sun').length) { const q = ev('sun')[0]; for (const p of near(330, 120, 400, p => p !== o && p.t === O_ROCK)) if (Math.hypot(p[0].x - o.x, BASE[p[1]] + p[0].y - y) < 62 + o.r + p[0].r) { p[0].melt = 0.16; p[0].by = q; p[0].chain = true; FL.push({ o: p[0], by: p[1], t: 0 }); show(q, '번진다'); } }
+        if (how === 'melt') { for (const q of ev('furnace')) { feed(q, bv(q), o.x, y + 24); show(q, '연료!'); } for (const q of ev('lava')) { const a = near(190, 60, 400, p => p !== o && p.t === O_ROCK).map(p => [p, Math.hypot(p[0].x - o.x, BASE[p[1]] + p[0].y - y)]).filter(p => p[1] < 120).sort((p, r) => p[1] - r[1]).slice(0, Math.round(bv(q))); for (const p of a) { p[0][0].melt = 0.3; p[0][0].by = q; p[0][0].chain = true; FL.push({ o: p[0][0], by: p[0][1], t: 0 }); } if (a.length) show(q, '번진다'); } }
+        if (!e) { /* 드릴이 직접 갈았다: 아껴 준 시간을 연료로 쳐서 나눠 적는다 */
+            const h = LY[by].h, bo = V.fx.bo, c0 = objCost(o, h, { rock: 0, size: 1, bo }), c1 = objCost(o, h, { rock: V.fx.rock, size: 1, bo }), sh = ev('shaft'), sz = sizers(), tot = sz.reduce((a, q) => a + q[1], 0); for (const q of sh) { q.n++; q.val += (c0 - c1) / sh.length; } for (const q of sz) { q[0].n++; q[0].val += (c1 - c) * q[1] / tot; show(q[0], ''); } for (const q of ev('damper')) { q.n++; q.val += c * V.keep; }
+        }
+    }
+    else if (o.t === O_ORE || o.t === O_GEM) {
+        const g = o.t === O_GEM; V.oreN = V.oreT > 0 ? V.oreN + 1 : 0; V.oreT = 0.9; sparks(o.x, y, g ? 10 : 6, 200, g ? 0x7cc4f0 : 0xffd860); let m = g ? 6 : 1; if (!how && V.comboT <= 0) V.combo = 0;
+        for (const q of ev('finder')) { const a = Math.round(q.v); m += a; q.won += a; q.n++; }
+        if (C0.duo('광맥 사냥')) m *= 2; if (o.mag) { o.mag.n++; o.mag.won += m; } earn(m, o.x, y); ring(o.x, y, g ? 26 : 15, g ? 0x9fe0ff : 0xffe070, 0.2); sfx(g ? 'gem' : 'ore', 0.5, (g ? 1 : 0.887) * tone(V.oreN)); for (const q of ev('plate')) { q.n++; feed(q, bv(q), o.x, y); show(q, '회복'); }
+    }
+    else if (o.t === O_CRATE) { V.crates++; debris(k, o.x, y, 14, 200, false); sparks(o.x, y, 16, 260, 0xffd860); ring(o.x, y, 30, GOLD, 0.35); pop('부품 상자!', clamp(toSX(o.x), 40, 170), toSY(y) - 14, 1, GOLD, 1.2, 1); hit(3, 1, 0.05); sfx('crate', 0.8, 1); }
+    else if (o.t === O_CHIME) { /* 울림 수정: 물결이 퍼지며 둘레 바위를 깬다 */
+        const R = WAVE * V.ring, e1 = ev('fork')[0] || null; V.waves.push({ x: o.x, y: o.y, by, r: 0, R, e: e1, n: 0 }); if (e1) show(e1, '울린다'); for (let i = 0; i < 26; i++) { const a = rnd(0, 6.28), v = rnd(60, 260); grain(0, o.x, y, Math.cos(a) * v, Math.sin(a) * v + 40, rnd(0.4, 0.9), rnd(2, 4), [0x9fe8ff, 0xffffff, 0xf0b0ff][i % 3], 500); } sparks(o.x, y, 24, 360, 0xbff4ff); SPOTS.push({ x: o.x, y, r: 170, t: 0, m: 0.8, c: [0.7, 1.2, 1.5] }); blink(0.14, 0xd8f8ff); hit(4, 1, 0.03); for (const k2 of [0, 7, 12]) sfx('gem', 0.9, Math.pow(2, (k2 - 5) / 12)); sfx('glass', 1, 1); punch(0.05); PF.duck(0.5); PF.buzz(40); hit(9, 4, 0.07); ring(o.x, y, 60, WHITE, 0.25); pop('챙!', toSX(o.x), toSY(y) - 10, 1, 0xbff4ff, 0.8, 2);
+    }
+    else if (o.t === O_MON) {
+        const m = MONS[o.m], big = m.r / 26; for (let i = 0; i < 12 + big * 12; i++) { const a = rnd(0, 6.28), v = rnd(60, 270); grain(0, o.x + Math.cos(a) * m.r * 0.5, y + Math.sin(a) * m.r * 0.4, Math.cos(a) * v, Math.sin(a) * v + 60, rnd(0.35, 0.9), rnd(2, 5), MONC[o.m][rndi(3)], 620); }
+        comboUp(o.x, y, 2); ring(o.x, y, m.r * 1.6, CREAM, 0.24); ring(o.x, y, m.r * 2.6, 0xffb0a0, 0.3); punch(0.03); sfx('thud', 0.7, 1.1); hit(5 + big * 7, 3, how ? 0.03 : 0.06 + big * 0.05); sfx('crush' + rndi(2), 0.8, rnd(0.9, 1.1) * (o.m === 4 ? 0.75 : 1));
+        const two = e && e.id === 'rod'; earn(m.money * (two ? 2 : 1), o.x, y); if (two) e.won += m.money; RUN.kills++; for (const q of ev('leech')) { q.n++; feed(q, bv(q), o.x, y + 10); show(q, '냠'); } for (const q of ev('pact')) { q.n++; show(q, '구간 +' + n1(q.v)); }
+    }
+}
+function h0cost(o, h) { return objCost(o, h, { rock: 0, size: 1, bo: false }); }
+const isBlock = o => o.t === O_ROCK || o.t === O_MON;
+/* 배 앞뒤로 보이는 것 중에서 고른다 */
+function near(up, dn, wide, f) { const out = []; for (let by = Math.max(G0, V.k - 1); by < LY.length; by++) for (let i = LOW[by]; i < LY[by].objs.length; i++) { const o = LY[by].objs[i], dy = BASE[by] + o.y - V.y; if (dy > up) break; if (dy < -dn || !o.alive || o.melt > 0 || Math.abs(o.x - V.x) > wide || !f(o)) continue; out.push([o, by, dy]); } return out; }
+/* 이어서 부술수록 커지는 숫자. 3초쯤 못 부수면 끊긴다 */
+const PENTA = [0, 2, 4, 7, 9]; function tone(n) { const k = Math.min(11, n); return Math.pow(2, (PENTA[k % 5] + 12 * Math.floor(k / 5)) / 12); }
+const TIER = [[10, '좋아!', 0xffe070], [25, '신난다!', 0xffa850], [45, '미쳤다!', 0xff6a50], [70, '폭주!', 0xe07aff], [110, '아무도 못 막아!', 0x7fe8ff]];
+function comboUp(x, y, w) { if (V.rush || DEMO) return; V.cn++; V.ct = 1.6; V.cs = 1; const t = TIER[V.ctier]; if (t && V.cn >= t[0]) { V.ctier++; pop(t[1], 108, PF.H * 0.2, 1, t[2], 1.1, 2.1); sfx(V.ctier < 3 ? 'comboA' : 'comboB', 0.9, 1); const g = V.ctier * 10; V.money += g; coin(108, PF.H * 0.22, 8 + V.ctier * 4, g, PF.W - 12, 13); blink(0.16, t[2]); punch(0.05); hit(8, 4, 0.05); ring(V.x, V.y - 20, 120 + V.ctier * 30, t[2], 0.45); PF.duck(0.4); } }
+function zap(e, a, echo) { if (!echo) for (const q of ev('tesla')) for (let i = 0; i < Math.round(q.v); i++) V.echo.push({ e: q, t: 0.1 + i * 0.09 }); const o = a[0], y = BASE[a[1]] + o.y; ZAPS.push({ x0: V.x, y0: V.y - 42, x1: o.x, y1: y, t: 0 }); SPOTS.push({ x: o.x, y, r: 70, t: 0, m: 0.3, c: [0.5, 0.9, 1.5] }); sparks(o.x, y, 12, 300, 0xa8e4ff); breakObj(o, a[1], e, 'zap'); if (C0.duo('번개 용접')) { const p = near(240, 80, 400, p => p.t === O_ROCK).map(p => [p, Math.hypot(p[0].x - o.x, BASE[p[1]] + p[0].y - y)]).filter(p => p[1] < 110).sort((p, r) => p[1] - r[1])[0]; if (p) { p[0][0].melt = 0.32; p[0][0].by = ev('boiler')[0]; p[0][0].chain = true; FL.push({ o: p[0][0], by: p[0][1], t: 0 }); } } V.zaps++; V.zapN++; if (V.zapN % 4 === 0) for (const q of ev('dynamo')) { q.n++; feed(q, bv(q), V.x, V.y + 20); show(q, '발전'); } if (V.bo) for (const q of ev('fusebox')) { q.n++; } }
+function zapSome(e, n) { const a = near(230, 60, 170, isBlock); if (a.length === 0) return false; a.sort((p, q) => (q[0].t === O_MON ? 200 : 0) + h0cost(q[0], 1) * 0.5 - Math.abs(q[0].x - V.x) * 2 - ((p[0].t === O_MON ? 200 : 0) + h0cost(p[0], 1) * 0.5 - Math.abs(p[0].x - V.x) * 2)); for (const q of a.slice(0, n)) zap(e, q); sfx('mul', 0.5, 1.7); hit(3, 1.5, 0); show(e, n > 1 ? `번개 ${Math.min(n, a.length)}` : '번개'); return true; }
+function melt(e) { const a = near(190, 0, 30 * V.size + 20, o => o.t === O_ROCK); if (a.length === 0) return false; const o = a[0][0]; o.melt = 0.34; o.by = e; show(e, '녹임'); sfx('power', 0.35, 1.4); FL.push({ o, by: a[0][1], t: 0 }); return true; }
+/* 부품들이 일하는 시간 */
+function stepParts(dt) {
+    const zk = (C0.duo('합선') ? 1.6 : 1) * (V.bo ? 1 + ev('fusebox').reduce((a, e) => a + e.v / 100, 0) : 1);
+    for (const e of EQ) {
+        const v = bv(e), ez = PARTS[e.id].f === 'E'; e.cd -= dt * (ez ? zk : 1);
+        if (e.id === 'boiler' && e.cd <= 0) { if (melt(e)) e.cd = v; } else if (e.id === 'furnace' && e.cd <= 0) { if (melt(e)) e.cd = 2.5; } else if (e.id === 'ember' && V.bo && e.cd <= 0) { if (melt(e)) e.cd = v; }
+        else if (e.id === 'sun' && e.cd <= 0) { if (melt(e)) { e.cd = v; sfx('whoosh', 0.5, 1.4); } }
+        else if (e.id === 'hole' && e.cd <= 0) { const a = near(270, 90, 210, o => o.t !== O_CRATE); if (a.length > 2) { e.cd = v; for (const q of a) V.suck.push({ o: q[0], by: q[1], e, t: -Math.hypot(q[0].x - V.x, q[2]) * 0.0006 }); V.hole = 0.9; show(e, '삼킨다!'); sfx('whoosh', 1, 0.6); sfx('overA', 0.8, 0.6); hit(8, 5, 0.03); PF.duck(0.5); } }
+        else if (e.id === 'cell' && e.cd <= 0) { if (zapSome(e, 1)) e.cd = v; } else if (e.id === 'coil' && e.cd <= 0) { if (zapSome(e, Math.round(v))) e.cd = 3.5; }
+        else if (e.id === 'storm') { if (e.cd <= 0 && zapSome(e, 1)) e.cd = 1.8; if (V.zaps >= Math.max(2, Math.ceil(e.v))) { V.zaps = -999; const a = near(330, 160, 180, isBlock); for (const q of a) zap(e, q); V.zaps = 0; blink(0.4, 0xbfe8ff); hit(12, 5, 0.08); sfx('bomb', 0.9, 1.3); show(e, '벼락!'); pop('벼락!', 108, PF.H * 0.3, 1, SKY, 1, 2); } }
+        else if (e.id === 'rod') { for (const q of near(v, 60, v, o => o.t === O_MON)) { zap(e, q); show(e, '돈 2배'); sfx('mul', 0.5, 1.5); } }
+        else if (e.id === 'magnet') { const R = v + DRILL_R * V.size; for (const q of near(R, v, R, o => o.t === O_ORE || o.t === O_GEM)) { const o = q[0]; if (!o.mag) { o.mag = e; show(e, '당김'); } const k = Math.min(1, dt * 6); o.x += (V.x - o.x) * k; o.y += (V.y - 20 - BASE[q[1]] - o.y) * k + V.v * dt * 0.8; } }
+        else if (e.id === 'spring') { if (e.cd <= 0) { e.cd = 6; e.n++; V.dash = Math.max(0, V.dash) + v; show(e, '돌진!'); sfx('overA', 0.7, 1.3); hit(5, 2, 0); } }
+        else if (e.id === 'flame') { e.fl = Math.max(e.fl, 0.35); if (Math.random() < 0.9) for (let i = 0; i < 3; i++) { const a = rnd(-0.5, 0.5); grain(4, V.x + a * 20, V.y + tipUp(), a * 150, rnd(160, 290), rnd(0.15, 0.34), rnd(4, 10), 0xf0802a, 0); } }
+    }
+    for (const q of V.echo) { q.t -= dt; if (q.t <= 0) { const a = near(250, 90, 190, isBlock); if (a.length) { const b = a[rndi(Math.min(4, a.length))]; zap(q.e, b, true); show(q.e, '한 번 더'); sfx('mul', 0.4, 2); } } } V.echo = V.echo.filter(q => q.t > 0);
+    for (const q of V.suck) { q.t += dt; const o = q.o; if (!o.alive) continue; const k = Math.min(1, dt * (3 + q.t * 26)); o.x += (V.x - o.x) * k; o.y += (V.y - 10 - BASE[q.by] - o.y) * k; if (q.t > 0.42) breakObj(o, q.by, q.e, 'hole'); } V.suck = V.suck.filter(q => q.o.alive);
+    for (const f of FL) { f.t += dt; const o = f.o; if (o.alive && o.melt > 0) { o.melt -= dt; const y = BASE[f.by] + o.y; if (!o.chain) for (let i = 0; i < 2; i++) { const y0 = V.y + tipUp(), d = Math.hypot(o.x - V.x, y - y0) || 1; grain(4, V.x, y0, (o.x - V.x) / d * 480 + rnd(-30, 30), (y - y0) / d * 480, d / 480, rnd(5, 10), 0xf0802a, 0); } SPOTS.push({ x: o.x, y, r: 54, t: 0, m: 0.08, c: [1.2, 0.5, 0.15] }); if (o.melt <= 0) { o.melt = 0; breakObj(o, f.by, o.by, 'melt'); } } }
+    FL = FL.filter(f => f.o.alive && f.o.melt > 0);
+}
+/* 드릴과 배에 닿은 것들. dt 가 0 이면 걸렸는지만 본다 */
+function touchObjs(dt) {
+    const c = Math.cos(V.rot), s = Math.sin(V.rot), S = V.size, dashE = V.dash > 0 ? ev('spring')[0] : null, up = tipUp(); let stall = false, top = null;
+    for (let by = Math.max(G0, V.k - 1); by < LY.length; by++) {
+        const L = LY[by], b = BASE[by]; while (LOW[by] < L.objs.length && b + L.objs[LOW[by]].y < V.y - 190) LOW[by]++;
+        for (let i = LOW[by]; i < L.objs.length; i++) {
+            const o = L.objs[i], oy = b + o.y; if (oy > V.y + up + 90) break; if (!o.alive) continue; let h0 = -1;
+            for (let q = 0; q < 3; q++) { const d = q === 0 ? 43 - 35 * S : q === 1 ? 43 - 17 * S : 56, r = q === 0 ? 9 * S : q === 1 ? 20 * S : 21, ex = V.x - s * d - o.x, ey = V.y - c * d - oy, R = r + o.r * 0.82; if (ex * ex + ey * ey < R * R) { h0 = q; break; } } if (h0 < 0) continue;
+            if (V.rush) { breakObj(o, by, null, 'rush'); continue; } if (dashE || DEMO) { breakObj(o, by, dashE, 'dash'); continue; } if (o.melt > 0) { breakObj(o, by, o.by, 'melt'); continue; }
+            const tt = o.t === O_ROCK && o.m < 3 ? ev('titan')[0] : null; if (tt) { tt.n++; tt.val += objCost(o, L.h, V.fx); show(tt, '와작'); breakObj(o, by, null, ''); continue; } const T = timeOf(o, V.fx); if (T < 0.05) { breakObj(o, by, null, ''); continue; }
+            /* 배 옆구리에 스친 것은 밀고 지나간다 */
+            if (h0 === 2 && oy < V.y - 30) { o.x += Math.sign(o.x - V.x) * 2; continue; }
+            if (dt > 0) { o.g = (o.g || 0) + dt / T; if (o.g >= 1) { breakObj(o, by, null, ''); continue; } } stall = true; if (!top || o.r > top.r) { top = o; V.grY = oy; }
+        }
+    }
+    if (dt > 0) V.gr = top; return stall;
+}
+/* 바위를 가는 동안: 불꽃, 부스러기, 떨림, 소리 */
+function grindFx(dt) { const o = V.gr; if (!o) return; const a = Math.atan2(o.x - V.x, V.grY - V.y + 30), x = lerp(V.x, o.x, 0.45), y = lerp(V.y + tipUp() * 0.6, V.grY, 0.45), k = o.g || 0; hit(1.2 + o.r * 0.05 + k * 2.6, 0.4 + k * 0.8, 0); punch(k * 0.02 * (o.r / 34)); if (k > 0.6 && Math.random() < 0.3) SPOTS.push({ x: o.x, y: V.grY, r: o.r * 3, t: 0, m: 0.06, c: [1, 0.7, 0.3] }); if (Math.random() < 0.85) sparks(x, y, 2 + Math.round(k * 3), 260 + k * 200, 0xffc860); if (Math.random() < 0.6) debris(V.k, x, y, 1 + Math.round(o.r / 14), 150, false); if (Math.random() < 0.3) dust(x, y, 1, 50, WHITE); SPOTS.push({ x, y, r: 44, t: 0, m: 0.03, c: [0.5, 0.3, 0.12] }); }
+function moveMons(dt) {
+    for (let by = Math.max(G0, V.k - 1); by < Math.min(LY.length, V.k + 2); by++) { const L = LY[by], b = BASE[by]; for (const o of L.objs) { if (o.t !== O_MON || !o.alive) continue; const d = b + o.y - V.y; if (d > 420 || d < -260) continue;
+        if (o.m === 4) { if (d < 150 && o.ph < 1.5) { const nx = o.x + (o.dir < 0 ? -1 : 1) * 110 * dt; if (nx > 30 && nx < WORLD_W - 30) o.x = nx; else o.dir *= -1; PF.stamp(o.x, b + o.y, 34, 24); } }
+        else { const sp = o.m === 1 ? 22 : o.m === 3 ? 28 : o.m === 2 ? 14 : 5; if (o.m === 1 && d < 170 && Math.abs(V.x - o.x) < 120 && d > 0) o.dir = V.x > o.x ? 1 : -1; o.x += o.dir * sp * dt; if (o.x < 18) o.dir = 1; if (o.x > WORLD_W - 18) o.dir = -1; PF.stamp(o.x + o.dir * 6, b + o.y, MONS[o.m].r * 1.05, MONS[o.m].r * 0.72); } } }
+}
+/* ---------- 멈춰서 고르기 ---------- */
+function smashGate() {
+    const j = V.k, gy = BASE[j] + LY[j].len, bonus = breakGate(RUN); V.broke++; V.grind = 0; GA[j].t = 0; GA[j].x = clamp(V.x, 80, WORLD_W - 80); PF.stamp(GA[j].x, gy + 30, 76, 46); V.money += bonus; coin(toSX(V.x), toSY(gy), 16, bonus, PF.W - 12, 13); hit(20, 10, 0.24); punch(0.12); PF.duck(0.85); PF.buzz(120); sfx('thud', 1, 0.6); sfx('shatter', 1, 0.7); sfx('comboB', 0.8, 1); blink(0.75, 0xfff6e0); for (let i = 0; i < 5; i++) chunks(j, V.x - 90 + i * 45, gy + 20, 5, 30, 380); ring(V.x, gy, 260, 0xffd070, 0.7);
+    for (let i = 0; i < 5; i++) debris(j, V.x - 68 + i * 34, gy + 20, 14, 380, i % 2 === 0); sparks(V.x, gy, 60, 620, 0xffd070); dust(V.x, gy, 20, 240, WHITE); ring(V.x, gy, 150, CREAM, 0.5); V.slow = 0.14; V.mt = 0; sfx('gate', 1, 1); pop('돌파!', 108, PF.H * 0.26, 3, GOLD, 1.5, 1); if (RUN.gate < GOAL) pop('문 ' + RUN.gate + '/' + GOAL + '   발진 기회 다시 참', 108, PF.H * 0.26 + 26, 1, CREAM, 2, 1); SPOTS.push({ x: V.x, y: gy + 30, r: 240, t: 0, m: 0.8, c: [1.1, 1, 0.8] });
+    if (RUN.gate === GOAL && !DEMO) { V.mode = 6; V.mt = 0; }
+}
+function flyStep(dt) {
+    const inx = V.rush ? MID : V.flip ? WORLD_W - V.tx : V.tx, slope = V.v * dt; if (slope < 0.0001) return; const n = Math.max(1, Math.ceil(slope / 5)), dy = slope / n, side = (V.stall && V.keep <= 0 ? 9 : 1.35 * SPEED / Math.max(SPEED, V.v) * (V.bo ? 1.3 : 1)) * (1 + V.gyro / 100);
+    for (let i = 0; i < n; i++) {
+        const L = LY[V.k], top = BASE[V.k] + LEN, m = dy * side + 0.1, W = Math.max(24, 20 * V.size * 0.8); let dx = clamp(inx - V.x, -m, m), lo = W, hi = WORLD_W - W; const g = GA[V.k]; if (V.y > top - 60 && g.t >= 0 && V.y < top + GATE_H + 80) { lo = g.x - 46; hi = g.x + 46; }
+        dx = clamp(V.x + dx, lo, hi) - V.x; if (Math.abs(clamp(V.x, lo, hi) - V.x) > m) dx = V.x < lo ? m * 1.4 : -m * 1.4;
+        if (V.dash > 0) { V.dash -= dy; const e = ev('spring')[0]; e.val += L.h * dy; if (V.dash <= 0) V.v = 180; } else if (!inCave()) V.dirt += dy;
+        V.x += dx; V.y += dy; V.rot = lerp(V.rot, clamp(dx / dy, -1, 1) * 0.5, Math.min(1, dy * 0.03)); if (V.y > V.topY) V.topY = V.y; while (PATH.length * 6 <= V.y) { PATH.push(V.x); PATHW.push(V.size); }
+        if (touchObjs(0) && !V.stall) { V.stall = true; if (V.keep <= 0) return; }
+        if (V.y + tipUp() >= top && GA[V.k].t < 0) { V.mode = 1; V.grind = 1; V.mt = 0; V.dash = 0; hit(7, 3, 0.05); sfx('clang', 1, 0.7); debris(V.k, V.x, top, 12, 200, true); for (const e of ev('powder')) { const d = Math.min(RUN.gateHp, gateHpOf(RUN.gate) * bv(e) / 100); RUN.gateHp -= d; e.n++; e.won = Math.round(Math.min(100, bv(e))); e.val += d * (V.bo ? 1 / C0.be : 1); show(e, '쾅!'); ring(V.x, top, 130, 0xffc860, 0.4); sparks(V.x, top, 50, 560, 0xffa040); hit(14, 6, 0.1); blink(0.4, 0xffd090); sfx('bomb', 1, 0.8); pop('폭약 -' + e.won + '%', 108, PF.H * 0.3, 1, ORANGE, 1.1, 2); } return; }
+        if (V.y >= top + GATE_H) { V.k++; if (LY.length < V.k + 2) addLayer(); V.name = stratumOf(V.k).name; V.nameT = V.rush ? 9 : -2.2; return; }
+    }
+}
+function powerGone() {
+    V.P = 0; for (const e of ev('devil')) if (!e.done) { const win = Math.random() < 0.5 && e.n < 8; if (win) { e.n++; feed(e, Math.min(120, bv(e)), V.x, V.y + 20); V.disp = V.P; show(e, '성공!'); pop('주사위 ' + (4 + rndi(3)) + '! 부활!', 108, PF.H * 0.3, 1, 0xe8a0ff, 1.2, 2); sfx('comboB', 1, 1); sfx('thud', 1, 1); blink(0.35, 0xd090ff); punch(0.07); hit(10, 5, 0.1); ring(V.x, V.y - 60, 140, 0xd090ff, 0.5); V.mode = V.grind > 0 ? 1 : 0; return; } e.done = true; show(e, '꽝'); pop('주사위 1... 꽝', 108, PF.H * 0.36, 1, 0xa890b0, 1, 1); } for (const e of ev('tank')) if (!e.done) { e.done = true; e.n++; feed(e, Math.min(150, bv(e)), V.x, V.y + 20); show(e, '비상!'); pop('비상 연료!', 108, PF.H * 0.3, 1, ORANGE, 1, 2); sfx('overA', 0.8, 1); ring(V.x, V.y - 60, 80, 0xffa040, 0.4); V.mode = V.grind > 0 ? 1 : 0; return; } fizzle();
+}
+function fizzle() { V.mode = 3; V.mt = 0; V.jet = 0; sfx('out', 0.8, 1); V.bo = false; dust(V.x, V.y - 100, 12, 70, 0x9a8a90); pop('연료가 바닥났다', 108, PF.H * 0.30, 1, CREAM, 0.9, 1); }
+function updateFly(rdt) {
+    V.t += rdt; V.mt += rdt; V.nameT += rdt; V.overT = Math.max(0, V.overT - rdt); V.oreT -= rdt; V.cs = Math.max(0, V.cs - rdt * 5); V.hurt = Math.max(0, V.hurt - rdt * 4);
+    for (const e of EQ) { e.fl = Math.max(0, e.fl - rdt * 2.2); e.msgT = Math.max(0, e.msgT - rdt); } for (const z of ZAPS) z.t += rdt; ZAPS = ZAPS.filter(z => z.t < 0.22); for (const s of SPOTS) s.t += rdt; SPOTS = SPOTS.filter(s => s.t < s.m);
+    V.slow = lerp(V.slow, 1, Math.min(1, rdt * 5)); const dt = rdt * V.slow; V.boT += rdt; for (let j = G0; j < GA.length; j++) if (GA[j].t >= 0) GA[j].t += dt; if (V.mode < 4) moveMons(dt); if (V.mode < 2 && !DEMO && !V.rush) { stepBoost(); stepSize(dt); }
+    if (V.mode === 0) {
+        for (const w of V.waves) { const r0 = w.r; w.r = Math.min(w.R, w.r + 300 * dt); for (const o of LY[w.by].objs) if (o.alive && o.y > w.y - w.R - 40 && o.y < w.y + w.R + 40) { const d = Math.hypot(o.x - w.x, o.y - w.y) - o.r * 0.5; if (d <= w.r && d > r0 - 20) { w.n++; breakObj(o, w.by, w.e, 'ring'); } } } V.waves = V.waves.filter(w => w.r < w.R);
+        if (V.rush) { /* 이미 뚫은 지층: 연료 없이 질주 */
+            V.v = lerp(V.v, 1250, Math.min(1, dt * 3)); V.stall = false; V.gr = null; flyStep(dt); V.spin += rdt * 24; V.jet = 1.9; V.load = 1; V.disp = V.P; hit(2, 0.6, 0); for (let i = 0; i < 5; i++) grain(0, V.x + rnd(-160, 160), V.y + rnd(-100, 330), 0, -rnd(300, 600), rnd(0.1, 0.22), rnd(1, 3), 0xfff3c0, 0);
+            if (V.y >= BASE[V.g0] + 10) { V.rush = false; V.v = 260; V.t = 0; V.tx = V.x; V.jet = 1; hit(9, 4, 0.05); blink(0.2, 0xfff0c0); sfx('gate', 0.6, 1.3); V.dirt = 0; }
+        } else {
+        V.free = Math.max(0, V.free - dt); V.comboT -= dt; V.hole = Math.max(0, (V.hole || 0) - dt); if (V.ct > 0 && !V.stall) { V.ct -= dt; if (V.ct <= 0) { V.cn = 0; V.ctier = 0; } } if (!DEMO) { burn(dt); if (V.P <= 0) { powerGone(); if (V.mode !== 0) { syncMask(); return; } } V.stall = touchObjs(dt); if (V.stall) grindFx(dt); else V.gr = null; }
+        /* 너무 빠르면 눈이 못 따라가니, 넘치는 속도는 연료를 아끼는 쪽으로 돌린다 */
+        const full = SPEED * C0.spd * (V.bo ? C0.be : 1), vm = Math.min(VMAX, full); V.thrift = V.stall ? 1 : vm / full; if (!DEMO && !V.stall) { const c = hNow() * SPEED * dt; for (const e of EQ) if (PARTS[e.id].k === 'sp') e.val += c * e.v / 100 / C0.spd; if (V.bo) for (const q of V.bs) q[0].val += c * (C0.be - 1) * q[1]; }
+        const want = V.dash > 0 ? 520 : V.stall ? 2 + vm * V.keep : vm * (inCave() && V.y > 30 ? 1.6 : 1); V.v = V.stall && V.dash <= 0 ? want : lerp(V.v, want, Math.min(1, dt * (V.dash > 0 ? 14 : 5))); if (!DEMO) stepParts(dt); flyStep(dt); V.spin += rdt * (V.stall ? 15 : 6 + V.v * 0.02); V.jet = lerp(V.jet, V.dash > 0 ? 1.8 : V.bo ? 1.6 : 0.8, 0.1); V.load = clamp(V.v / 300, 0, 1);
+        if (V.bo) { for (let i = 0; i < 3; i++) grain(0, V.x + rnd(-150, 150), V.y + rnd(-60, 260), 0, -rnd(260, 420), rnd(0.12, 0.28), rnd(1, 3), 0xbff0ff, 0); for (let i = 0; i < 2; i++) grain(4, V.x + rnd(-9, 9), V.y - 112, rnd(-30, 30), -rnd(160, 320), rnd(0.25, 0.5), rnd(5, 11), 0x58c8ff, 0); }
+        if (V.dash > 0) for (let i = 0; i < 4; i++) grain(0, V.x + rnd(-26, 26), V.y - rnd(20, 110), 0, -rnd(200, 420), rnd(0.15, 0.3), 2, 0xfff3b0, 0);
+        }
+        while (V.dirt > 6) { V.dirt -= 6; const a = rnd(-1, 1); if (Math.random() < 0.8) grain(0, V.x + a * 20, V.y - Math.abs(a) * 26 + 3, a * rnd(40, 150), rnd(20, 110) + 40, rnd(0.25, 0.6), rnd(1, 4), CHIPC[V.k % 6][rndi(3)], 700); if (Math.random() < 0.25) { const p = grain(1, V.x + a * 20, V.y - 6, a * rnd(60, 190), rnd(60, 160) + 40, rnd(0.4, 0.8), 1, WHITE, 700); p.n = 'chip' + (V.k % 6) + rndi(4); } if (V.size > 1.2 && Math.random() < 0.6) for (const sx of [-1, 1]) grain(0, V.x + sx * 21 * V.size, V.y - 30, sx * rnd(20, 90), rnd(-20, 80), rnd(0.25, 0.5), rnd(1, 3), CHIPC[V.k % 6][1 + rndi(2)], 600); }
+    }
+    else if (V.mode === 1) {
+        const top = BASE[V.k] + LEN, D = hNow() * SPEED * dt, G = Math.pow(V.size, 1.2) * (V.bo ? C0.be : 1); V.y = top - tipUp(); V.thrift = 1; burn(dt); RUN.gateHp -= D * G; if (V.bo) for (const q of V.bs) q[0].val += D * (C0.be - 1) * q[1]; for (const q of sizers()) q[0].val += D * (G - 1) * 0.3; V.spin += rdt * 16; V.jet = 1.3; V.load = 1; V.rot = lerp(V.rot, 0, 0.2); V.x += rnd(-0.6, 0.6); hit(2.4, 0.8, 0); if (Math.random() < 0.85) sparks(V.x + rnd(-14, 14), top - 2, 4, 400, 0xffc050); if (Math.random() < 0.4) debris(V.k, V.x + rnd(-16, 16), top, 1, 190, false);
+        if (RUN.gateHp <= 0) { V.mode = 0; smashGate(); } else if (V.P <= 0) powerGone();
+    }
+    else if (V.mode === 3) { V.grind = 0; if (Math.random() < 0.3) dust(V.x, V.y - 100, 1, 30, 0x9a8a90); V.rot = lerp(V.rot, 0, 0.05); V.y -= V.mt * V.mt * 40 * rdt; if (V.mt > 0.62) { V.mode = 4; V.mt = 0; V.y0 = V.y; V.fallT = clamp(0.4 + Math.sqrt(Math.max(1, V.y)) * 0.013, 0.5, 1.7); } }
+    else if (V.mode === 4) { const u = clamp(V.mt / V.fallT, 0, 1); V.y = lerp(V.y0, -12, Math.pow(u, 1.9)); V.x = lerp(V.x, V.y < 60 ? MID : pathAt(V.y - 40), 0.35); V.rot = Math.sin(V.mt * 13) * 0.06; if (Math.random() < 0.6) sparks(V.x + (Math.random() < 0.5 ? -23 : 23), V.y - rnd(30, 80), 1, 160, 0xffb050); if (u >= 1) { V.mode = 5; V.mt = 0; V.y = -12; V.rot = 0; hit(11, 3, 0.05); dust(MID, -108, 30, 190, WHITE); sfx('land', 1, 1); sfx('thud', 1, 0.7); punch(0.06); PF.duck(0.6); } }
+    else if (V.mode === 6) { V.v = lerp(V.v, 560, rdt); V.y += V.v * rdt; V.jet = 1.6; V.spin += rdt * 12; V.x = lerp(V.x, GA[V.k] && GA[V.k].t >= 0 ? GA[V.k].x : V.x, 0.05); while (PATH.length * 6 <= V.y) { PATH.push(V.x); PATHW.push(V.size); } V.topY = V.y; if (LY.length < layerAt(V.y) + 2) addLayer(); }
+    if (V.jet > 0.1 && V.mode !== 5) { const c = Math.cos(V.rot), s = Math.sin(V.rot), col = LOOK.curse ? 0x9a5bc0 : LOOK.volt ? 0x58a8ea : 0xf0802a; for (let i = 0; i < 1 + V.jet; i++) grain(4, V.x - s * 112 + rnd(-7, 7), V.y - c * 112, rnd(-26, 26), -rnd(60, 190), rnd(0.2, 0.5), rnd(2, 6) * V.jet, V.bo ? 0x58c8ff : col, 0); if (Math.random() < 0.25) dust(V.x - s * 130, V.y - c * 130, 1, 26, 0x8a7a80); }
+    if (!DEMO && V.bo && V.mode < 2) punch(0.022 + 0.008 * Math.sin(V.t * 12.566)); if (V.mode < 3) carve(); syncMask(); V.disp = V.P > V.disp ? V.P : lerp(V.disp, V.P, Math.min(1, rdt * 14)); if (Math.abs(V.disp - V.P) < V.peak * 0.002) V.disp = V.P;
+    V.cx = lerp(V.cx, clamp(V.x - PF.VW / 2, 0, WORLD_W - PF.VW), Math.min(1, rdt * 6)); PF.cx = Math.round(V.cx); if (DEMO) return;
+    PF.loop('drill', V.mode < 2 ? 0.22 + V.load * 0.16 : 0, V.mode === 1 ? 0.72 + 0.1 * Math.sin(V.t * 40) : (V.bo ? 1.25 : 0.85) + V.load * 0.5); PF.loop('jet', V.mode < 2 || V.mode === 6 ? 0.2 + V.jet * 0.12 : 0, 0.8 + V.jet * 0.25); PF.loop('grind', V.mode === 1 || (V.mode === 0 && V.stall) ? 0.5 : 0, V.gr ? 0.75 + (V.gr.g || 0) * 0.7 : 0.9 + 0.15 * Math.sin(V.t * 23)); PF.loop('wind', V.mode === 4 ? 0.5 * clamp(V.mt / V.fallT, 0, 1) : 0, 1);
+}
+function bolt(x0, y0, x1, y1, seed, c, w) { const n = Math.max(3, Math.floor(Math.hypot(x1 - x0, y1 - y0) / 14)); let px = x0, py = y0; for (let i = 1; i <= n; i++) { const u = i / n, j = i === n ? 0 : 12, nx = lerp(x0, x1, u) + (wave(seed + i * 7) - 0.5) * j, ny = lerp(y0, y1, u) + (wave(seed + i * 13) - 0.5) * j; PF.bit((px + nx) / 2, (py + ny) / 2, Math.hypot(nx - px, ny - py) + 1, w, Math.atan2(ny - py, nx - px), c, 1); px = nx; py = ny; } }
+function drawWorld() {
+    PF.view(1.5); PF.cx = Math.round(V.cx); const H = PF.VH, cam = camOf(), j0 = layerAt(Math.max(0, cam)); while (LY.length <= j0 + 1) addLayer(); const edge = BASE[j0] + LY[j0].len + GATE_H / 2, K = V.k % 6;
+    PF.begin(0); PF.ground(cam, V.x, V.y, j0 % 6, (j0 + 1) % 6, edge, V.y - 200, V.mode < 3 ? 1 : 0.25, V.t); if (cam < 0) drawPad(H + cam); drawGrains(cam, 2, 2);
+    for (let by = j0; by < Math.min(LY.length, j0 + 2); by++) {
+        const L = LY[by], b = BASE[by], k = by % 6;
+        for (const o of L.objs) { if (!o.alive) continue; const y = H - (b + o.y - cam); if (y < -50 || y > H + 50 || o.x < PF.cx - 80 || o.x > PF.cx + PF.VW + 80) continue; const x = Math.round(o.x), yy = Math.round(y);
+            if (o.t === O_ROCK) { const z = Math.min(2, o.m), g = o.g || 0, me = o.melt > 0, on = V.gr === o || (g > 0 && V.stall && Math.abs(o.x - V.x) < 90), q = (me ? 0.75 + o.melt * 0.7 : 1 - g * 0.16) * (o.m === 3 ? 1.42 : 1), j = me || on ? 1 + g * 1.6 : 0, rx = x + rnd(-j, j), ry = yy + rnd(-j, j); PF.sprx('st' + k + z + o.v, rx, ry, 0, q, q, me ? 0xff8038 : WHITE, 1);
+                if (me) { PF.glow(true); PF.sprx('glow', x, yy, 0, o.r / 22, o.r / 22, 0xff8030, 0.9); PF.glow(false); }
+                if (o.ring && !me) { const p = 0.55 + 0.45 * Math.sin(clockT * 4 + o.ph * 9); PF.glow(true); for (let c = 0; c < 4; c++) { let a = c * 1.57 + o.ph * 6, px = rx, py = ry; for (let s = 0; s < 3; s++) { a += (wave(c * 7 + s * 3 + o.ph * 50) - 0.5) * 1.4; const l = o.r * 0.27, nx = px + Math.cos(a) * l, ny = py + Math.sin(a) * l; PF.bit((px + nx) / 2, (py + ny) / 2, l + 1, 2, a, 0x8fe8ff, p); px = nx; py = ny; } } PF.glow(false); }
+                if (g > 0.08) for (let c = 0; c < Math.min(7, 2 + Math.floor(g * 7)); c++) { let a = c * 2.4 + o.ph * 6, px = rx, py = ry; const n = 3, len = o.r * (0.35 + g * 0.55) / n; for (let s = 0; s < n; s++) { a += (wave(c * 7 + s * 3 + o.ph * 50) - 0.5) * 1.3; const nx = px + Math.cos(a) * len, ny = py + Math.sin(a) * len; PF.bit((px + nx) / 2, (py + ny) / 2, len + 1, g > 0.5 ? 2 : 1, a, 0x1a1016, 1); px = nx; py = ny; } } }
+            else if (o.t === O_ORE || o.t === O_GEM) PF.sprx((o.t === O_GEM ? 'gem' : 'ore') + o.v, x, yy, 0, 1, 1, WHITE, 1); else if (o.t === O_CRATE) PF.sprx('crate', x, yy + Math.round(Math.sin(clockT * 3)), Math.sin(clockT * 5) * 0.06, 1, 1, WHITE, 1); else if (o.t === O_CHIME) { const p = 0.5 + 0.5 * Math.sin(clockT * 4 + o.ph * 6); PF.glow(true); PF.sprx('glow', x, yy, 0, 1.3 + p * 0.3, 1.3 + p * 0.3, 0x7fdcff, 0.75); for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283 + clockT * 0.3, R = WAVE * (V.ring || 1); PF.bit(x + Math.cos(a) * R, yy + Math.sin(a) * R, 7, 1, a + 1.571, 0x9fe8ff, 0.3 + p * 0.25); } PF.glow(false); PF.sprx('chime', x, yy, Math.sin(clockT * 3 + o.ph * 9) * 0.05, 1, 1, WHITE, 1); }
+            else { const n = o.m < 2 ? 2 : 4, f = Math.floor(clockT * (o.m === 3 ? 12 : 5) + o.ph * 9) % n, off = o.m === 4 ? (o.dir < 0 ? 44 : -44) : 0; PF.sprx(MON_ID[o.m] + f, x + off, yy, 0, o.dir < 0 ? -1 : 1, 1, WHITE, 1); } }
+        const gy = Math.round(H - (b + L.len + GATE_H - cam)); if (gy > -60 && gy < H) drawGate(by, gy);
+    }
+    drawGrains(cam, 0, 1); const sy0 = Math.round(H - (V.y - cam)), sx = V.mode === 1 ? rnd(-1, 1) : 0;
+    DS = V.size; if (V.bo && V.mode < 2) { PF.glow(true); PF.sprx('glow', V.x, sy0 + 30 - tipUp() * 0.5, 0, 2 * V.size + 0.2 * Math.sin(clockT * 30), 2 * V.size, 0x58a8ff, 0.55); PF.glow(false); }
+    drawShip(LOOK, Math.round(V.x) + sx, sy0, V.rot, 1, V.spin, V.mode === 5 ? 0 : V.jet, V.t); DS = 1; drawGrains(cam, 3, 5);
+    PF.glow(true); for (const z of ZAPS) { const s = Math.floor(z.t * 30) * 17 + z.x1; bolt(z.x0, (H - (z.y0 - cam)), z.x1, (H - (z.y1 - cam)), s, 0x58a8ea, 4); bolt(z.x0, (H - (z.y0 - cam)), z.x1, (H - (z.y1 - cam)), s, 0xeaffff, 2); }
+    if (V.hole > 0) { const u = V.hole / 0.9; for (let i = 0; i < 60; i++) { const q = (i / 60 + clockT * 1.4) % 1, a = i * 2.4 + q * 5, r = 190 * (1 - q); PF.bit(V.x + Math.cos(a) * r, sy0 + 20 + Math.sin(a) * r, 5 + r * 0.08, 2, a + 1.9, i % 3 ? 0xb070ff : 0xffd070, u * q); } }
+    for (const e of ev('magnet')) if (V.mode === 0) { const R = bv(e) + 24 * V.size, u = (clockT * 1.6) % 1; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.283, q = R * (1 - u * 0.7); PF.bit(V.x + Math.cos(a) * q, sy0 + 26 + Math.sin(a) * q, 5, 1, a + 1.571, 0xf5c84c, 0.5 * u); } } PF.glow(false);
+    PF.glow(true); for (const q of V.waves) { const yy = H - (BASE[q.by] + q.y - cam), n = 40, a1 = 1 - q.r / q.R; for (const d of [0, 9]) for (let i = 0; i < n; i++) { const a = i / n * 6.283; PF.bit(q.x + Math.cos(a) * (q.r - d), yy + Math.sin(a) * (q.r - d), q.r * 0.17 + 1, d ? 2 : 4, a + 1.571, d ? 0xf0b0ff : 0xbff4ff, 0.35 + a1 * 0.65); } } PF.glow(false);
+    const A = AMB[K], sy = tipSY(); PF.ambient(A[0], A[1], A[2]); PF.cone(V.x, sy, K === 4 ? 1 : 0.42); PF.light(V.x, sy + 8, 110 * V.size, 0.5, 0.42, 0.3);
+    if (V.jet > 0.1) { const f = 0.85 + 0.15 * Math.sin(V.t * 47), c = V.bo ? [0.35, 0.75, 1.3] : LOOK.curse ? [0.62, 0.36, 0.9] : LOOK.volt ? [0.3, 0.56, 0.95] : [0.95, 0.55, 0.22]; PF.light(V.x, sy + 120, 96 * V.jet, c[0] * f, c[1] * f, c[2] * f); }
+    for (const s of SPOTS) { const u = 1 - s.t / s.m; PF.light(s.x, H - (s.y - cam), s.r, s.c[0] * u, s.c[1] * u, s.c[2] * u); }
+}
+function drawGate(j, y) {
+    const n = 'gate' + (j % 6), both = (k, dx, dy, c) => { PF.spr(k, dx, y + dy, c, 1); PF.spr(k, 216 + dx, y + dy, c, 1); };
+    if (GA[j].t < 0) { const f = j === RUN.gate ? RUN.gateHp / gateHpOf(j) : 1, on = V.mode === 1 && V.k === j, dx = on ? rndi(3) - 1 : 0, dy = on ? -rndi(2) : 0; both(n, dx, dy, WHITE); if (f < 0.97) both('crack' + (f < 0.3 ? 3 : f < 0.65 ? 2 : 1), dx, dy, WHITE); return; }
+    const o = Math.round(74 * easeOut(GA[j].t * 3)), x = Math.round(GA[j].x); PF.clip(0, y, x - o, 60); both(n, -o, 0, 0xc8c0c4); PF.noclip(); PF.clip(x + o, y, WORLD_W - x - o, 60); both(n, o, 0, 0xc8c0c4); PF.noclip();
+}
+const fitQ = (id, sz) => { const d = PARTS[id]; return Math.min(1, sz / (Math.max(d.w, d.h) * 10)); };
+/* 오른쪽 부품 줄: 일하는 순간 튀어나온다 */
+function drawCrew() {
+    const n = EQ.length, step = Math.min(19, Math.floor((PF.H - 92) / Math.max(1, n))); EQ.forEach((e, i) => { const y = 32 + i * step + step / 2, x = 205 - e.fl * 6, k = 1 + e.fl * 0.55, sz = Math.min(15, step - 2); PF.nine('slot', x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4, WHITE, 0.85); if (e.fl > 0.05) { PF.glow(true); PF.sprx('glow', x, y, 0, 0.5 + e.fl * 0.3, 0.5 + e.fl * 0.3, FCOL[PARTS[e.id].f], e.fl); PF.glow(false); } const q = fitQ(e.id, sz) * k; PF.sprx('q_' + e.id, x, y, 0, q, q, WHITE, 1); if (e.msgT > 0 && e.msg) label(e.msg, x - 13, y - 5, 0, FCOL[PARTS[e.id].f], Math.min(1, e.msgT * 4), 1); });
+}
+function drawHud() {
+    const H = PF.H, d = depthOf(V.y); PF.text(d + 'm', 7, 5, 2, CREAM, 1, 0); label(RUN.gate < GOAL ? '문까지 ' + Math.max(0, stratumOf(RUN.gate).to - d) + 'm' : stratumOf(RUN.gate).name, 8, 25, 0, 0xd8c4c0, 1, 0); drawMap(4, 42, H - 110, d); const cs = 1 + coinPop * 0.35; PF.sprx('coin0', PF.W - 11, 13, 0, cs, cs, WHITE, 1); label('+' + V.money, PF.W - 19, 6, 1, GOLD, 1, 1); if (V.mode < 3) drawCrew();
+    if (V.k === RUN.gate && GA[V.k].t < 0) { const top = BASE[V.k] + LEN; if (top - V.y < 260) { const f = clamp(RUN.gateHp / gateHpOf(V.k), 0, 1), y = clamp(toSY(top + GATE_H) - 13, 46, H); PF.nine('slot', 48, y, 120, 10, WHITE, 1); if (f > 0.04) PF.rect(51, y + 3, Math.round(114 * f), 4, 0xe8573c, 1); label('문 ' + fmt(RUN.gateHp), 108, y - 12, 0, CREAM, 1, 0.5); } }
+    if (V.rush) { PF.glow(true); for (let i = 0; i < 26; i++) { const q = wave(i * 3.1 + Math.floor(clockT * 12) * 0.37), x = i % 2 ? 216 - q * 70 : q * 70; PF.rect(x, (wave(i * 7.7) * (H + 120) + clockT * 1900) % (H + 120) - 120, 1, 60 + wave(i) * 70, 0xfff0b0, 0.6 * (1 - q * 0.6)); } PF.glow(false); pnlText('뚫어 둔 길 질주', H * 0.22); }
+    else if (RUN.tries === 1 && V.mode < 4) { PF.glow(true); const a = 0.13 + 0.07 * Math.sin(clockT * 5); for (let i = 0; i < 7; i++) { PF.rect(i * 3, 0, 3, H, 0xe8402a, a * (1 - i / 7)); PF.rect(213 - i * 3, 0, 3, H, 0xe8402a, a * (1 - i / 7)); } PF.glow(false); if (V.t < 2.2) PF.textx('마지막 발진!', 108, H * 0.3, 1, 2, 0, RED, Math.min(1, (2.2 - V.t) * 3)); }
+    else if (V.t < 2.6 && RUN.gate < GOAL && V.mode < 3) { const a = Math.min(1, V.t * 5, (2.6 - V.t) * 3); PF.nine('pnl', 34, H * 0.25, 148, 42, WHITE, a * 0.9); PF.text((RUN.gate + 1) + '번째 문을 부숴라', 108, H * 0.25 + 7, 1, GOLD, a, 0.5); PF.text('문 ' + GOAL + '개를 다 부수면 지상', 108, H * 0.25 + 24, 0, CREAM, a, 0.5); }
+    if (V.nameT > 0 && V.nameT < 1.8 && V.mode < 3 && V.k > G0) { const a = V.nameT < 0.2 ? V.nameT * 5 : V.nameT > 1.4 ? (1.8 - V.nameT) * 2.5 : 1; PF.text(V.name, 108, H * 0.17, 2, CREAM, a, 0.5); }
+    if (V.bo && V.mode < 2) { PF.glow(true); for (let i = 0; i < 22; i++) { const q = wave(i * 3.1 + Math.floor(clockT * 9) * 0.37), e = i % 2 ? 1 : 0, x = e ? 216 - q * 46 : q * 46, l = 30 + wave(i) * 60; PF.rect(x, (wave(i * 7.7) * (H + 90) + clockT * 900) % (H + 90) - 90, 1, l, 0x8fd8ff, 0.5 * (1 - q * 0.7)); } const a = 0.16 + 0.08 * Math.sin(clockT * 18); for (let i = 0; i < 6; i++) { PF.rect(i * 3, 0, 3, H, 0x3a9cff, a * (1 - i / 6)); PF.rect(213 - i * 3, 0, 3, H, 0x3a9cff, a * (1 - i / 6)); } PF.glow(false); }
+    if (V.cn >= 4 && V.mode < 2) { const c = V.ctier > 0 ? TIER[V.ctier - 1][2] : CREAM, x = 40, y = H * 0.66, k = (1 + Math.min(0.7, V.cn * 0.01)) * (1 + V.cs * 0.45), j = V.ctier * 0.5; PF.textx('' + V.cn, x + rnd(-j, j), y + rnd(-j, j), 3, k, V.cs * 0.12 * (V.cn % 2 ? 1 : -1), c, 1); label('연속 파괴', x, y + 20, 0, c, 1, 0.5); PF.rect(x - 20, y + 32, 40, 2, 0x120d16, 0.8); PF.rect(x - 20, y + 32, 40 * clamp(V.ct / 1.6, 0, 1), 2, c, 1); }
+    if (V.mode < 4) {
+        const y = H - 44, sc = 1 + (V.stall ? 0.06 * Math.abs(Math.sin(clockT * 20)) : 0) + (V.bo ? 0.05 * Math.sin(clockT * 22) : 0), t = fmt(Math.ceil(V.disp)), c = V.bo ? 0xbff0ff : GOLD, w = PF.width(t, 3), fit = Math.min(1, 120 / Math.max(1, w)), bw = 196, pk = Math.max(V.P0, V.peak), zw = Math.round(bw * Math.min(1, V.bz / 100 * V.P0 / pk)), fw = Math.round(bw * clamp(V.disp / pk, 0, 1)); PF.textx(t, 9 + w * fit * sc / 2, y + 8, 3, sc * fit, 0, c, 1);
+        /* 연료 막대. 파란 부분이 부스트 구간 */
+        PF.nine('slot', 7, H - 21, bw + 6, 16, WHITE, 1); PF.rect(10, H - 18, zw, 10, 0x1c3a5c, 1); PF.rect(10, H - 18, fw, 10, 0xf0802a, 1); PF.rect(10, H - 18, fw, 3, 0xffc06a, 1); const b = Math.min(fw, zw); PF.rect(10, H - 18, b, 10, V.bo && Math.floor(clockT * 14) % 2 === 0 ? 0xeaffff : 0x4fb4f0, 1); PF.rect(10, H - 18, b, 3, 0xbff0ff, 1); PF.rect(10 + zw, H - 20, 1, 14, 0xeaffff, 1); if (V.front > 0) { const a = Math.round(bw * (1 - V.front / 100) * V.P0 / pk), w2 = Math.max(0, Math.min(fw, Math.round(bw * V.P0 / pk)) - a); if (w2 > 0) { PF.rect(10 + a, H - 18, w2, 10, 0x4fb4f0, 1); PF.rect(10 + a, H - 18, w2, 3, 0xbff0ff, 1); } }
+        label(V.bo ? '부스트 중! 속도 ' + n1(C0.be) + '배' : '부스트 ' + Math.round(V.bz) + '%', 207, H - 33, 0, 0xbff0ff, 1, 1); if (V.size > 1.04) label('드릴 ' + Math.round(V.size * 100) + '%', 207, H - 44, 0, 0xd6dee2, 1, 1);
+    }
+}
+
+
+function pnlText(t, y) { const w = PF.width(t, 1) + 24; PF.nine('pnl', 108 - w / 2, y, w, 24, WHITE, 0.9); PF.text(t, 108, y + 5, 1, GOLD, 1, 0.5); }
+/* 세로 지도: 마을에서 지상까지 */
+function drawMap(x, y, h, d) {
+    const top = stratumOf(GOAL - 1).to, Y = m => Math.round(y + 12 + (h - 12) * (1 - clamp(m / top, 0, 1))); PF.nine('slot', x, y + 8, 9, h - 4, WHITE, 0.9); PF.rect(x + 3, Y(d), 3, Math.max(0, y + h - Y(d)), 0xf0802a, 1); PF.glow(true); PF.sprx('glow', x + 4, y + 4, 0, 0.5, 0.5, 0xffe070, 0.9); PF.glow(false); PF.rect(x + 1, y + 1, 7, 7, 0xffe070, 1); PF.rect(x + 2, y, 5, 9, 0xffe070, 1); label('지상', x + 12, y, 0, 0xffe9a0, 1, 0);
+    for (let k = 0; k < GOAL; k++) { const gy = Y(stratumOf(k).to), br = k < RUN.gate; if (br) { PF.rect(x - 1, gy, 3, 3, 0x6b5a68, 1); PF.rect(x + 7, gy, 3, 3, 0x6b5a68, 1); } else { PF.rect(x - 1, gy - 1, 11, 5, 0x120d16, 1); PF.rect(x, gy, 9, 3, k === RUN.gate ? 0xf5c042 : 0xa0763a, 1); } if (k < GOAL - 1) label('문 ' + (k + 1), x + 12, gy - 4, 0, br ? 0x7a6a78 : k === RUN.gate ? GOLD : 0xb8a8a0, 1, 0); }
+    if (BEST > 0 && BEST < top && BEST > d) PF.rect(x - 1, Y(BEST), 11, 1, 0x8fd8ff, 1); PF.rect(x - 1, Y(d) - 2, 11, 5, 0x120d16, 1); PF.rect(x, Y(d) - 1, 9, 3, WHITE, 1);
+}
+/* 멈춤 화면: 어디로 갈지, 뭘 켤지 */
+
+
+"use strict";
+/* 조립장 */
+let HOT = [];
+let press = '';
+function popPart(uid) { PT['u' + uid] = clockT; }
+function popOf(uid) { const t0 = PT['u' + uid]; if (t0 === undefined)
+    return 1; const u = (clockT - t0) / 0.24; return u < 1 ? 1 + 0.4 * Math.sin(u * 3.14159) * (1 - u * 0.4) : 1; }
+let SP = [];
+function burst(x, y, n, v, c) { for (let i = 0; i < n; i++) {
+    const a = rnd(0, 6.28), p = v * rnd(0.3, 1);
+    SP.push({ x, y, vx: Math.cos(a) * p, vy: Math.sin(a) * p, t: 0, c });
+} if (SP.length > 240)
+    SP.splice(0, SP.length - 240); }
+function stepUi(dt) { let j = 0; for (let i = 0; i < SP.length; i++) {
+    const p = SP[i];
+    p.t += dt * 2.2;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 260 * dt;
+    if (p.t < 1) {
+        SP[j] = p;
+        j++;
+    }
+} if (j < SP.length)
+    SP.splice(j, SP.length - j); }
+function drawUiSparks() { for (const p of SP) {
+    const s = p.t < 0.5 ? 2 : 1;
+    PF.rect(Math.round(p.x), Math.round(p.y), s, s, p.t < 0.25 ? 0xfff8dc : p.c, 1);
+} }
+function hotAt(x, y) { for (let i = HOT.length - 1; i >= 0; i--) {
+    const h = HOT[i];
+    if (x >= h.x && y >= h.y && x < h.x + h.w && y < h.y + h.h)
+        return h.on ? h.id : '!' + h.id;
+} return ''; }
+function frame(x, y, w, h, c) { PF.rect(x + 2, y, w - 4, 1, c, 1); PF.rect(x + 2, y + h - 1, w - 4, 1, c, 1); PF.rect(x, y + 2, 1, h - 4, c, 1); PF.rect(x + w - 1, y + 2, 1, h - 4, c, 1); PF.rect(x + 1, y + 1, 1, 1, c, 1); PF.rect(x + w - 2, y + 1, 1, 1, c, 1); PF.rect(x + 1, y + h - 2, 1, 1, c, 1); PF.rect(x + w - 2, y + h - 2, 1, 1, c, 1); }
+
+const CELL = 20, LVC = [0, 0, 0x6cc0ee, 0xf5c042];
+/* 좋은 등급은 뒤집힌 채로 나와서 한 박자 뜸을 들인다 */
+const REV = { hush: 0 };
+const revAt = (o, i) => isX(o.id) || PARTS[o.id].r < 3 ? 0.14 + i * 0.07 : PARTS[o.id].r === 3 ? 0.62 + i * 0.1 : 1.35 + i * 0.1;
+function rays(x, y, r, c, a) { PF.glow(true); for (let i = 0; i < 12; i++) { const q = i / 12 * 6.283 + clockT * 0.7, l = r * (i % 2 ? 1 : 0.7); PF.bit(x + Math.cos(q) * l * 0.6, y + Math.sin(q) * l * 0.6, l, 4, q, c, a * (0.5 + 0.3 * Math.sin(clockT * 5 + i))); } PF.sprx('glow', x, y, 0, r / 26, r / 26, c, a); PF.glow(false); }
+let BOOMS = [];
+function rankShow(r, x, y) { const c = RCOL[r]; BOOMS.push({ x, y, t: 0, r, c }); if (r === 4) { sfx('legend', 1, 1); blink(0.7, 0xfff0b0); hit(18, 9, 0.16); punch(0.11); PF.duck(0.95); PF.buzz(150); burst(x, y, 90, 420, 0xffd860); burst(x, y, 60, 260, 0xfff6d0); coin(x, y, 14, 0, 12, 9); pop('전설!', 108, PF.H * 0.3, 1, GOLD, 2, 3); } else { sfx('rareS', 0.9, 1); blink(0.28, 0xd8a0ff); hit(9, 5, 0.07); punch(0.06); PF.duck(0.5); PF.buzz(50); burst(x, y, 46, 280, 0xd08aff); burst(x, y, 20, 180, WHITE); pop('희귀!', clamp(x, 40, 176), y - 44, 1, 0xe0b0ff, 1.3, 1.6); } }
+function drawBooms() { PF.glow(true); for (const b of BOOMS) { const u = b.t / (b.r === 4 ? 1.1 : 0.7), R = (b.r === 4 ? 260 : 110) * easeOut(u); for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283 + b.t, l = R * (i % 2 ? 1 : 0.6); PF.bit(b.x + Math.cos(a) * l * 0.5, b.y + Math.sin(a) * l * 0.5, l, (b.r === 4 ? 9 : 5) * (1 - u), a, b.c, 0.7 * (1 - u)); } for (let i = 0; i < 40; i++) { const a = i / 40 * 6.283; PF.bit(b.x + Math.cos(a) * R, b.y + Math.sin(a) * R, R * 0.17, 1 + 5 * (1 - u), a + 1.571, b.c, 1 - u); } } PF.glow(false); }
+function stepReveal(dt) {
+    for (const b of BOOMS) b.t += dt; BOOMS = BOOMS.filter(b => b.t < (b.r === 4 ? 1.1 : 0.7)); REV.hush = 0; if (!R0.shop) return; const y = lay().shop + 30;
+    R0.shop.forEach((o, i) => { if (o.rv || o.sold) return; const r = isX(o.id) ? 1 : PARTS[o.id].r; if (r === 4) { REV.hush = 1; if (!o.rise && S.t > 0.3) { o.rise = true; sfx('rise', 0.9, 1); } hit(0.5 + S.t * 1.5, 0.3, 0); } if (S.t < revAt(o, i)) return; o.rv = true; const x = cardX(i) + 34; if (r >= 3) rankShow(r, x, y); else if (r === 2) { sfx('ore', 0.3, 0.887 * (1 + i * 0.12)); burst(x, y, 14, 130, 0x80ccff); } else sfx('pick', 0.3, 1 + i * 0.12); });
+}
+const D = { on: false }, S = { sel: 0, selShop: -1, rot: 0, t: 0, dispP: 0, dispM: 0, punch: 0, shakeId: '', shakeT: 0, msg: '', msgT: 0, spin: 0, moneyShown: 0, demoT: 0, demoId: '' }, PT = {};
+let CC, EST, EST0 = null, LK, R0, RUNK = 0, PREV = {};
+function lay() { const e = PF.H - 404; return { gx: 4, gy: 23 + Math.floor(e * 0.1), px: 169, strip: 206 + Math.floor(e * 0.2), store: 220 + Math.floor(e * 0.35), info: 246 + Math.floor(e * 0.5), shop: 311 + Math.floor(e * 0.7), btn: 376 + Math.floor(e * 0.9) }; }
+function refresh() { const od = CC ? CC.duos.map(d => d.q.name) : [], of = CC ? CC.eq.filter(e => e.full).map(e => e.uid) : []; CC = calc(R0); EST = estimate(R0, CC); LK = lookOf(R0); PREV = {}; NEWD = CC.duos.filter(d => od.indexOf(d.q.name) < 0); NEWF = CC.eq.filter(e => e.full && e.ss.length > 0 && of.indexOf(e.uid) < 0); }
+let NEWD = [], NEWF = [];
+function say(m) { S.msg = m; S.msgT = 1.8; }
+function deny(id, m) { S.shakeId = id; S.shakeT = 0.3; say(m); sfx('deny', 0.6, 1); }
+function button(id, x, y, w, h, st, on) { const dn = press === id && on, dy = dn ? 1 : 0, dx = S.shakeId === id && S.shakeT > 0 ? Math.round(Math.sin(S.shakeT * 60) * 2) : 0; HOT.push({ id, x, y, w, h, on }); PF.nine(on ? (dn && st === 'btn' ? 'btnd' : st) : 'btng', x + dx, y + dy, w, h, WHITE, on ? 1 : 0.65); return dy; }
+function partOf(uid) { return R0.ship.concat(R0.store).find(p => p.uid === uid); }
+const onShip = uid => R0.ship.some(p => p.uid === uid);
+/* 부품 그림. sz 는 한 칸의 도트(20 또는 더 작게) */
+function drawPart(id, lv, rot, cx, cy, sz, sc, a, c) {
+    const k = sz / 20 * sc, w = wOf(id, rot) * sz * sc, h = hOf2(id, rot) * sz * sc;
+    if (isX(id)) { for (const q of cellsOf(id, rot)) { const x = cx - w / 2 + (q[0] + 0.5) * sz * sc, y = cy - h / 2 + (q[1] + 0.5) * sz * sc; PF.sprx('cell', x, y, 0, k, k, WHITE, a); PF.rect(x - 9 * k, y - 9 * k, 18 * k, 18 * k, 0x9cd68a, 0.45 * a); PF.rect(x - 5 * k, y - 1, 10 * k, 2, 0xe8ffe0, 0.8 * a); PF.rect(x - 1, y - 5 * k, 2, 10 * k, 0xe8ffe0, 0.8 * a); } return; }
+    const big = k > 0.42; PF.sprx((big ? 'p_' : 'q_') + id, cx, cy, rot * 1.5707963, big ? k : k * 2, big ? k : k * 2, c, a); if (lv > 1 && big) edge(id, rot, cx - w / 2, cy - h / 2, sz * sc, LVC[lv], a, 2);
+}
+/* 모양을 따라 테두리를 두른다 */
+function edge(id, rot, x0, y0, s, c, a, t) { const q = cellsOf(id, rot), has = (x, y) => q.some(p => p[0] === x && p[1] === y); for (const p of q) { const x = x0 + p[0] * s, y = y0 + p[1] * s; if (!has(p[0], p[1] - 1)) PF.rect(x, y, s, t, c, a); if (!has(p[0], p[1] + 1)) PF.rect(x, y + s - t, s, t, c, a); if (!has(p[0] - 1, p[1])) PF.rect(x, y, t, s, c, a); if (!has(p[0] + 1, p[1])) PF.rect(x + s - t, y, t, s, c, a); } }
+/* 별 하나. on 켜짐 */
+function star(x, y, st, on, a, big) { const k = (on ? 1 : 0.9) * (big || 1); if (on) { PF.glow(true); PF.sprx('glow', x, y, 0, 0.42, 0.42, FCOL[st], 0.7 * a); PF.glow(false); } PF.sprx(on ? 'star1' : 'star0', x, y, 0, k, k, FCOL[st], a); }
+function still() { PF.band(0, 1000); for (const c of [[20, 230, 34, 20], [190, 330, 40, 24], [150, 470, 30, 17], [40, 560, 44, 22], [200, 600, 26, 18]]) PF.stamp(c[0], c[1], c[2], c[3]); }
+function loopsOff() { for (const n of ['drill', 'jet', 'grind', 'wind']) PF.loop(n, 0, 1); }
+function enterShop(keep) { SCR = 'shop'; PF.view(1); still(); S.t = 0; S.sel = 0; S.selShop = -1; refresh(); S.dispP = EST.m; S.moneyShown = R0.money; D.on = false; if (!keep) openShop(R0); RUNK = R0.gate % 6; loopsOff(); saveRun(); }
+function afterChange() { const old = EST.m; refresh(); if (EST.m !== old) { S.punch = 1; const d = EST.m - old; pop((d > 0 ? '+' : '') + d + 'm', 184, lay().gy + 96, 1, d > 0 ? GREEN : RED, 1.1, 1); sfx(d > 0 ? 'tick' : 'drop', 0.4, d > 0 ? 1.3 : 0.8); } for (const o of R0.shop) if (!o.sold) o.fit = fits(R0, o.id); for (const d of NEWD) { const a = partOf(d.u[0]), b = partOf(d.u[1]); if (!a || !b) continue; const p = centerOf(a), q = centerOf(b), x = clamp((p[0] + q[0]) / 2, 60, 150), y = (p[1] + q[1]) / 2; burst(x, y, 50, 240, 0xfff0a0); BOOMS.push({ x, y, t: 0, r: 3, c: 0xffd860 }); punch(0.05); sfx('comboA', 0.8, 1); pop('짝! ' + d.q.name, x, y - 14, 1, GOLD, 1.8, 1.2); sfx('relic', 0.9, 1.2); hit(5, 2, 0.05); } for (const e of NEWF) { const a = partOf(e.uid); if (!a) continue; const p = centerOf(a); burst(p[0], p[1], 34, 200, FCOL[PARTS[a.id].f]); punch(0.03); hit(3, 1, 0); pop('별 완성! ' + n1(e.mul) + '배', clamp(p[0], 50, 150), p[1] - 4, 1, CREAM, 1.5, 1); sfx('merge', 0.6, 1.5); }
+    doMerge(); saveRun(); }
+function doMerge() { const m = mergeAll(R0); if (m.length === 0) return; for (const p of m) { popPart(p.uid); const q = centerOf(p); burst(q[0], q[1], 22, 150, GOLD); pop('합체 +' + (p.lv - 1), q[0], q[1] - 16, 1, LVC[p.lv], 1.3, 1.1); } sfx('merge', 1, 1); sfx('thud', 0.8, 1); hit(8, 4, 0.08); punch(0.05); blink(0.18, 0xffe0a0); PF.duck(0.4); refresh(); S.punch = 1; }
+function slotW() { return R0.storeMax > 5 ? Math.floor(130 / R0.storeMax) : 25; }
+function centerOf(p) { const L = lay(); if (onShip(p.uid)) return [L.gx + (p.x + wOf(p.id, p.rot) / 2) * CELL, L.gy + (p.y + hOf2(p.id, p.rot) / 2) * CELL]; const i = R0.store.findIndex(q => q.uid === p.uid), w = slotW(); return [6 + Math.max(0, i) * (w + 1) + w / 2, L.store + 11]; }
+/* (id,rot)를 (gx,gy)에 놓으면 밀려나는 부품들을 창고로 */
+function putCells(id, rot, gx, gy) { addCells(R0, id, rot, gx, gy); const L = lay(); for (const c of cellsOf(id, rot)) burst(L.gx + (gx + c[0]) * CELL + 10, L.gy + (gy + c[1]) * CELL + 10, 10, 130, 0x9cd68a); sfx('weld', 0.8, 1); hit(3, 1, 0); }
+function buy(i, gx, gy, rot) {
+    if (!R0.shop[i]) return;
+    const o = R0.shop[i], c = priceOf(o.id); if (o.sold) return; if (R0.money < c) { deny('card' + i, '돈이 모자람'); return; }
+    if (gx > -50) { if (isX(o.id)) putCells(o.id, rot, gx, gy); else { const p = mkPart(R0, o.id, 1); p.x = gx; p.y = gy; p.rot = rot; R0.ship.push(p); popPart(p.uid); S.sel = p.uid; } }
+    else { const p = gain(R0, o.id); if (!p) { deny('card' + i, '놓을 자리가 없음'); return; } p.paid = c; popPart(p.uid); S.sel = p.uid; if (isX(o.id)) say('창고에서 끌어다 붙이기'); }
+    R0.money -= c; o.sold = true; S.selShop = -1; HINTS = Math.max(HINTS, 1); sfx('buy', 0.7, 1); if (!isX(o.id) && PARTS[o.id].r >= 3) { sfx('comboB', 0.7, 1); punch(0.04); hit(6, 3, 0.04); } afterChange(); const q = partOf(S.sel); if (q) { const e = centerOf(q); burst(e[0], e[1], 12, 110, GOLD); }
+}
+function rotateSel() {
+    if (S.selShop >= 0) { const o = R0.shop[S.selShop]; o.rot = (o.rot + 1) % rotsOf(o.id); sfx('rotate', 0.6, 1); return; } const p = partOf(S.sel); if (!p) return; if (!onShip(p.uid)) { p.rot = (p.rot + 1) % rotsOf(p.id); sfx('rotate', 0.6, 1); popPart(p.uid); return; }
+    /* 어디든 제자리에서 돈다. 삐져나오면 표시만 하고 발진을 막는다 */
+    const r = (p.rot + 1) % 4, off = (k, f) => Math.floor((f(p.id, 0) - f(p.id, k)) / 2), x = p.x - off(p.rot, wOf) + off(r, wOf), y = p.y - off(p.rot, hOf2) + off(r, hOf2); p.rot = r; p.x = clamp(x, 1 - wOf(p.id, r), GW - 1); p.y = clamp(y, 1 - hOf2(p.id, r), GH - 1); toTop(p); popPart(p.uid); sfx('rotate', 0.6, 1); afterChange();
+}
+function toTop(p) { const i = R0.ship.indexOf(p); if (i >= 0) { R0.ship.splice(i, 1); R0.ship.push(p); } }
+const messy = () => R0.ship.some(p => p.bad);
+function sellSel(uid) { const p = partOf(uid); if (!p) return; if (R0.ship.length <= 1 && onShip(uid)) { deny('sell', '마지막 부품은 못 팖'); return; } const m = sellPrice(R0, p), q = centerOf(p); dropPart(R0, uid); R0.money += m; coin(q[0], q[1], 5, m, 12, 9); S.sel = 0; sfx('sell', 0.7, 1); afterChange(); }
+/* ---------- 손가락 ---------- */
+const cardX = i => 5 + i * 69;
+function shopDown(x, y) {
+    const L = lay(), gx = Math.floor((x - L.gx) / CELL), gy = Math.floor((y - L.gy) / CELL); Object.assign(D, { on: false, sx: x, sy: y, x, y, moved: false, gx: -99, gy: -1, ok: 0 }); const take = (p, from) => Object.assign(D, { on: true, from, uid: p.uid, id: p.id, lv: p.lv, rot: p.rot });
+    if (y < L.store - 2) for (let i = R0.ship.length - 1; i >= 0; i--) { const p = R0.ship[i]; if (cellsOf(p.id, p.rot).some(c => p.x + c[0] === gx && p.y + c[1] === gy)) { take(p, 'ship'); return; } } const w = slotW(); if (y >= L.store && y < L.store + 23 && x >= 6) { const i = Math.floor((x - 6) / (w + 1)); if (i < R0.store.length) { take(R0.store[i], 'store'); return; } }
+    if (y >= L.shop && y < L.shop + 64) { const i = Math.floor((x - 5) / 69); if (i >= 0 && i < 3 && !R0.shop[i].sold && !R0.shop[i].rv) { S.t = Math.max(S.t, 1.6); return; } if (i >= 0 && i < 3 && !R0.shop[i].sold) Object.assign(D, { on: true, from: 'shop', idx: i, uid: -5, id: R0.shop[i].id, lv: 1, rot: R0.shop[i].rot }); }
+}
+function aim(x, y) { const L = lay(), w = wOf(D.id, D.rot), h = hOf2(D.id, D.rot), gx = Math.round((x - w * CELL / 2 - L.gx) / CELL), gy = Math.round((y - 18 - h * CELL / 2 - L.gy) / CELL); if (y > L.store + 4 || x > L.px + 6) return [gx, gy, 0]; const ok = spotOk(R0, D.id, D.rot, gx, gy, D.uid); if (ok === 2) return [gx, gy, 2]; if (isX(D.id)) return [gx, gy, 0]; return [gx, gy, cellsOf(D.id, D.rot).some(c => inGrid(gx + c[0], gy + c[1]) && R0.cells[gy + c[1]][gx + c[0]]) ? 1 : 0]; }
+function shopMove(x, y) {
+    D.x = x; D.y = y; if (!D.on) return; if (!D.moved && Math.abs(x - D.sx) + Math.abs(y - D.sy) > 5) { D.moved = true; sfx('pick', 0.5, 1); S.sel = D.uid > 0 ? D.uid : 0; S.selShop = D.from === 'shop' ? D.idx : -1; } if (!D.moved) return;
+    const a = aim(x, y); if (a[2] > 0 && (a[0] !== D.gx || a[1] !== D.gy)) sfx('tick', 0.16, 1.6); D.ok = a[2]; D.gx = a[2] > 0 ? a[0] : -99; D.gy = a[1];
+}
+/* 지금 들고 있거나 고른 부품을 달면 어디까지 갈지 */
+function trial(id, lv, uid, rot, gx, gy) {
+    const key = [id, lv, uid, rot, gx, gy].join(); if (PREV[key] !== undefined) return PREV[key]; let r = null;
+    if (!isX(id)) { const keep = R0.ship.slice(), p = { id, lv, uid: uid > 0 ? uid : -7, paid: 0, x: gx, y: gy, rot }; R0.ship = keep.filter(q => q.uid !== uid); if (gx > -50) R0.ship.push(p); else { const old = R0.ship.find(q => q.id === id && q.lv === lv && lv < 3); if (old) R0.ship = R0.ship.map(q => q === old ? Object.assign({}, q, { lv: q.lv + 1 }) : q); else if (!autoSpot(R0, p)) { R0.ship = keep; goodParts(R0); PREV[key] = null; return null; } } const c = calc(R0); r = estimate(R0, c); r.c = c; R0.ship = keep; goodParts(R0); } PREV[key] = r; return r;
+}
+function shopUp(x, y) {
+    if (!D.on) return; D.on = false; const L = lay();
+    if (!D.moved) { S.demoT = 0; if (D.from === 'shop') { if (S.selShop === D.idx) buy(D.idx, -99, 0, 0); else { S.selShop = D.idx; S.sel = 0; sfx('tick', 0.4, 1); } } else if (S.sel === D.uid) rotateSel(); else { S.sel = D.uid; S.selShop = -1; popPart(D.uid); sfx('tick', 0.4, 1); } return; }
+    if (D.from === 'shop') { if (D.gx > -50) buy(D.idx, D.gx, D.gy, D.rot); else if (y >= L.store - 4 && y < L.store + 26) { if (R0.store.length < R0.storeMax && R0.money >= priceOf(D.id)) { const p = mkPart(R0, D.id, 1); R0.store.push(p); R0.money -= p.paid; R0.shop[D.idx].sold = true; S.selShop = -1; S.sel = p.uid; popPart(p.uid); sfx('buy', 0.7, 1); afterChange(); } else deny('card' + D.idx, R0.money < priceOf(D.id) ? '돈이 모자람' : '창고가 꽉 참'); } return; }
+    const p = partOf(D.uid); if (!p) return; if (y > L.info + 8) { sellSel(D.uid); return; }
+    if (D.gx > -50) { if (isX(p.id)) { dropPart(R0, p.uid); S.sel = 0; putCells(p.id, D.rot, D.gx, D.gy); afterChange(); return; } const was = onShip(p.uid); { p.x = D.gx; p.y = D.gy; p.rot = D.rot; if (!was) { dropPart(R0, p.uid); R0.ship.push(p); } else toTop(p); popPart(p.uid); sfx('drop', 0.7, 1); const c = centerOf(p); burst(c[0], c[1], 6 + PARTS[p.id].c.length * 3, 100, CREAM); if (PARTS[p.id].c.length >= 5) { sfx('thud', 0.8, 1.1); hit(4, 1, 0.02); punch(0.02); } afterChange(); } return; }
+    if (D.from === 'ship' && y >= L.store - 4 && y < L.store + 24) { if (R0.store.length >= R0.storeMax) { deny('', '창고가 꽉 참'); return; } if (R0.ship.length <= 1) { deny('', '배가 텅 비면 못 날음'); return; } dropPart(R0, p.uid); R0.store.push(p); popPart(p.uid); sfx('drop', 0.6, 0.9); afterChange(); }
+}
+function shopTap(id) {
+    if (id === 'music' || id === 'mute') { if (id === 'music') MUSOFF = !MUSOFF; else { MUTED = !MUTED; PF.mute(MUTED); } saveAll(); return; }
+    if (id === 'launch') { if (R0.ship.length === 0) deny('launch', '부품을 하나는 실어야 함'); else if (messy()) { deny('launch', '빗금 친 부품부터 제자리에'); for (const p of R0.ship) if (p.bad) popPart(p.uid); } else startIgnite(); }
+    else if (id === 'roll') { if (rollsLeft(R0) <= 0) deny('roll', '새로고침은 상점마다 한 번'); else if (reroll(R0)) { sfx('roll', 0.7, 1); S.selShop = -1; S.t = 0; PREV = {}; saveRun(); } else deny('roll', '돈이 모자람'); }
+    else if (id === 'rot') rotateSel(); else if (id === 'sell') sellSel(S.sel); else if (id === 'buy') buy(S.selShop, -99, 0, 0);
+}
+/* ---------- 그리기 ---------- */
+function drawGrid(L) { PF.nine('pnl', L.gx - 4, L.gy - 4, GW * CELL + 8, GH * CELL + 8, WHITE, 1); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { const px = L.gx + x * CELL, py = L.gy + y * CELL; if (R0.cells[y][x]) { PF.spr('cell', px, py, WHITE, 1); PF.rect(px + 2, py + 2, 16, 16, 0x9a86a8, 0.16); } else PF.rect(px + 9, py + 9, 2, 2, 0x4a3a48, 1); } }
+/* 들고 있는 부품을 반영한 가짜 배로 별을 센다 */
+function starView() { const drag = D.on && D.moved; if (!drag || isX(D.id)) return { s: { cells: R0.cells, ship: goodParts(R0) }, hot: drag ? 0 : S.sel, drag }; const ship = R0.ship.filter(p => p.uid !== D.uid); if (D.gx > -50) ship.push({ id: D.id, lv: D.lv, uid: -7, x: D.gx, y: D.gy, rot: D.rot }); const s = { cells: R0.cells, ship: goodParts({ cells: R0.cells, ship }) }; goodParts(R0); return { s, hot: D.gx > -50 ? -7 : -99, drag }; }
+function drawStars(L) {
+    const q = starView(), o = occMap(q.s), want = q.drag && !isX(D.id) ? D.id : S.selShop >= 0 && !isX(R0.shop[S.selShop].id) ? R0.shop[S.selShop].id : ''; const bl = 0.55 + 0.45 * Math.sin(S.t * 7);
+    for (const p of q.s.ship) for (const c of starState(q.s, p, o)) {
+        const cx = L.gx + c.x * CELL + 10, cy = L.gy + c.y * CELL + 10, hot = p.uid === q.hot, mx = L.gx + (p.x + wOf(p.id, p.rot) / 2) * CELL, my = L.gy + (p.y + hOf2(p.id, p.rot) / 2) * CELL, ax = Math.sign(Math.round((mx - cx) / 11)), ay = Math.sign(Math.round((my - cy) / 11)), inside = c.x >= 0 && c.y >= 0 && c.x < GW && c.y < GH; if (!inside) continue;
+        /* 별은 주인 쪽으로 조금 붙여서 누구 별인지 보이게 */
+        const ex = c.x < p.x ? 5 : c.x >= p.x + wOf(p.id, p.rot) ? -5 : 0, ey = c.y < p.y ? 5 : c.y >= p.y + hOf2(p.id, p.rot) ? -5 : 0, x = cx + ex, y = cy + ey;
+        const match = want !== ''  && p.uid !== q.hot && !c.on && R0.cells[c.y][c.x] && c.j === -1 && (c.st === 'any' || PARTS[want].f === c.st);
+        if (c.on) star(x, y, c.st, true, 1, hot ? 1.15 : 0.95); else if (match) star(x, y, c.st, false, 1, 0.9 + bl * 0.4); else star(x, y, c.st, false, hot ? 1 : q.drag || S.sel > 0 || want !== '' ? 0.22 : 0.55, hot ? 1.1 : 0.85);
+    }
+}
+function drawParts(L, lit) {
+    for (const e of CC.eq) if (e.full && e.ss.length) { const q = partOf(e.uid); if (!q || (D.on && D.moved && D.uid === q.uid)) continue; const c = centerOf(q), u = 0.55 + 0.35 * Math.sin(S.t * 5 + e.uid); PF.glow(true); for (const k of cellsOf(q.id, q.rot)) PF.sprx('glow', L.gx + (q.x + k[0]) * CELL + 10, L.gy + (q.y + k[1]) * CELL + 10, 0, 0.62, 0.62, FCOL[PARTS[q.id].f], u); PF.glow(false); }
+    for (const p of R0.ship.slice().sort((a, b) => (a.bad ? 1 : 0) - (b.bad ? 1 : 0))) { if (D.on && D.moved && D.uid === p.uid) continue; const c = centerOf(p), w = wOf(p.id, p.rot) * CELL, h = hOf2(p.id, p.rot) * CELL;  drawPart(p.id, p.lv, p.rot, c[0], c[1], 20, popOf(p.uid), 1, WHITE); const g = lit['u' + p.uid]; if (g > 0) { PF.glow(true); drawPart(p.id, 1, p.rot, c[0], c[1], 20, popOf(p.uid), g, WHITE); PF.sprx('glow', c[0], c[1], 0, w / 40, h / 40, FCOL[PARTS[p.id].f], g * 0.8); PF.glow(false); } const x0 = c[0] - w / 2, y0 = c[1] - h / 2; if (p.bad) { const u = 0.45 + 0.25 * Math.sin(S.t * 7); for (const k of cellsOf(p.id, p.rot)) { const x = x0 + k[0] * CELL, y = y0 + k[1] * CELL; PF.rect(x, y, CELL, CELL, 0x2a0c10, 0.45); for (let i = 0; i < 4; i++) PF.bit(x + 2.5 + i * 5, y + 10, 24, 1, -1.1, 0xff6a50, u); } edge(p.id, p.rot, x0, y0, CELL, 0xff6a50, 1, 1); } else if (PARTS[p.id].r === 4 && S.sel !== p.uid) { const u = 0.5 + 0.4 * Math.sin(S.t * 4); edge(p.id, p.rot, x0, y0, CELL, 0xffe070, u, 1); } else if (S.sel === p.uid) edge(p.id, p.rot, x0, y0, CELL, CREAM, 1, 1); }
+    /* 짝 조합은 빛줄기로 잇는다 */
+    PF.glow(true); for (const d of CC.duos) { const a = partOf(d.u[0]), b = partOf(d.u[1]); if (!a || !b || (D.on && D.moved && (D.uid === a.uid || D.uid === b.uid))) continue; const p = centerOf(a), q = centerOf(b); bolt(p[0], p[1], q[0], q[1], Math.floor(S.t * 10), 0xffd060, 3); bolt(p[0], p[1], q[0], q[1], Math.floor(S.t * 10), 0xfffbe0, 1); } PF.glow(false);
+}
+function topBar() { PF.nine('pnl', -6, -10, 228, 28, WHITE, 1); const cs = 1 + coinPop * 0.35; PF.sprx('coin0', 12, 9, 0, cs, cs, WHITE, 1); PF.text(comma(Math.round(S.moneyShown)), 20, 2, 1, GOLD, 1, 0); const n = triesOf(R0.gate); PF.text('남은 발진', 68, 4, 0, R0.tries === 1 ? RED : DIM, 1, 0); for (let i = 0; i < n; i++) PF.spr(i < R0.tries ? 'o2' : 'o2e', 113 + i * 11, 2, WHITE, 1); R0.fams.forEach((f, i) => PF.spr('f' + f, 180 + i * 11, 4, WHITE, 1)); }
+/* 오른쪽: 고른 부품이 비행 중에 하는 일을 작은 배가 직접 보여준다 */
+function drawSide(L) {
+    const x = L.px, y = L.gy - 4, w = 45, h = 82; let id = '', lv = 1, t = null, rot = 0; const drag = D.on && D.moved;
+    if (drag) { id = D.id; lv = D.lv; if (D.gx > -50) t = trial(id, lv, D.uid, D.rot, D.gx, D.gy); } else if (S.selShop >= 0 && !R0.shop[S.selShop].sold) { id = R0.shop[S.selShop].id; t = trial(id, 1, -5, 0, -99, 0); } else { const p = partOf(S.sel); if (p) { id = p.id; lv = p.lv; if (!onShip(p.uid)) t = trial(id, lv, p.uid, 0, -99, 0); } }
+    if (id !== S.demoId) { S.demoId = id; S.demoT = 0; } PF.nine('slot', x, y, w, h, WHITE, 1); drawDemo(id, x + 3, y + 3, w - 6, h - 6, S.demoT);
+    const e = t || EST, y2 = y + h + 5, up = t ? t.m - EST.m : 0, hi = stratumOf(R0.gate).to, lo = loOf(R0.gate), cx = x + w / 2; PF.nine('pnl', x, y2, w, 84, WHITE, 1); PF.text(t ? '달면' : '예상', cx, y2 + 5, 0, DIM, 1, 0.5); const m = (t ? t.m : Math.round(S.dispP)) + 'm', f = Math.min(1, 40 / PF.width(m, 2)); PF.textx(m, cx, y2 + 25, 2, f * (1 + S.punch * 0.2), 0, e.broke ? GOLD : up > 0 ? GREEN : up < 0 ? 0xff8a70 : CREAM, 1);
+    PF.text(t && up > 0 ? '+' + up + 'm' : t && up < 0 ? up + 'm' : e.broke ? '문 부숨!' : t ? '그대로' : Math.max(0, hi - e.m) + 'm 남음', cx, y2 + 36, 0, t && up > 0 ? GREEN : up < 0 ? 0xff8a70 : e.broke ? GOLD : DIM, 1, 0.5);
+    const c = t ? t.c : CC, full = q => q.eq.filter(z => z.full && z.ss.length).length; PF.rect(x + 5, y2 + 49, w - 10, 1, 0x6b5a68, 1); star(x + 8, y2 + 60, 'any', true, 1, 0.75); PF.text('완성' + (full(c) > 9 ? '' : ' ') + full(c), x + 13, y2 + 55, 0, full(c) > full(CC) ? GREEN : full(c) < full(CC) ? 0xff8a70 : CREAM, 1, 0); PF.text('짝 ' + c.duos.length, cx, y2 + 69, 0, c.duos.length > CC.duos.length ? GREEN : c.duos.length < CC.duos.length ? 0xff8a70 : c.duos.length ? GOLD : DIM, 1, 0.5);
+    /* 능력치 한 줄 */
+    const cell1 = (k, v, v0, s, col, i) => { const X = [4, 59, 107, 158][i]; PF.text(k, X, L.strip, 0, DIM, 1, 0); PF.text(s, X + PF.width(k, 0) + 2, L.strip, 0, v > v0 + 0.004 ? GREEN : v < v0 - 0.004 ? 0xff8a70 : col, 1, 0); }; cell1('연료', c.P, CC.P, fmt(c.P), ORANGE, 0); cell1('속도', c.spd, CC.spd, Math.round(c.spd * 100) + '%', 0xffe9a0, 1); cell1('드릴', c.size, CC.size, Math.round(c.size * 100) + '%', 0xd6dee2, 2); cell1('부스트', c.bz, CC.bz, Math.round(c.bz) + '%', 0x8fd8ff, 3);
+}
+/* 미리보기: 부품마다 하는 일이 다르다 */
+const DEMOAS = { sun: 'lava', tesla: 'storm', titan: 'saw', devil: 'tank', midas: 'engine', hyper: 'twin', crown: 'link', hole: 'magnet' };
+function drawDemo(id, x, y, w, h, t) {
+    id = DEMOAS[id] || id;
+    PF.rect(x, y, w, h, 0x3a2430, 1); PF.clip(x, y, w, h); const cx = x + w / 2, ty = y + h * 0.5, k = id === '' ? 9 : Math.floor(t / 2.4), u = (t % 2.4) / 2.4, sc = 0.42; for (let i = 0; i < 14; i++) { const q = (wave(i * 3.3) * h + t * 26) % h; PF.rect(x + wave(i * 7.7) * w, y + q, 2, 1, 0x5a3a40, 1); }
+    let bw = 11, dx = 0; const big = { gear: 0.35, bit: 0.3, saw: 0.7, chain: 0.1 + u * 0.7, whirl: 0.8, lantern: 0.7, press: 0.4 }[id] || 0, boo = ['plug', 'rocket', 'twin', 'backfire', 'wisp', 'ember', 'fusebox', 'whirl', 'sprayer', 'pact'].indexOf(id) >= 0 && u > 0.4, dsz = 1 + big * (id === 'chain' ? 1 : Math.min(1, u * 2.5)); bw = 11 * dsz; PF.rect(cx - bw, ty + 8, bw * 2, h, 0x241620, 1); PF.rect(cx - 10, ty, 20, h, 0x241620, 1);
+    const rock = (rx, ry, a, n, c) => PF.sprx(n || 'st010', x + rx, y + ry, 0, 0.5 * a, 0.5 * a, c || WHITE, 1), at = (q) => -14 + (t * 26 + q) % (h + 24);
+    if (id !== '' && isX(id)) { PF.noclip(); const d = PARTS[id]; drawPart(id, 1, S.selShop >= 0 ? R0.shop[S.selShop].rot : (D.on ? D.rot : 0), cx, y + h / 2, 14, 1, 1, WHITE); PF.text('칸 ' + d.c.length + '개', cx, y + h - 13, 0, GREEN, 1, 0.5); return; }
+    const ease = Math.min(1, u * 2.2); let hitNow = false;
+    if (id === 'boiler' || id === 'furnace' || id === 'ember' || id === 'lava') { if (id === 'lava') for (const q of [8, w - 8]) if (u < 0.8) rock(q, 22 + u * 12, 0.7, 'st000', u > 0.5 ? 0xff8038 : WHITE); if (u < 0.55) { rock(w / 2, 14 + u * 12, 1 - Math.max(0, u - 0.3) * 2, 'st010', u > 0.2 ? 0xff8038 : WHITE); if (u > 0.2) for (let i = 0; i < 7; i++) { const q = (t * 3 + i / 7) % 1; PF.rect(cx - 2 + Math.sin(i * 9 + t * 20) * 3, lerp(ty - 2, y + 20, q), 4, 4, i % 2 ? 0xf0802a : 0xfff3b0, 1); } } else { hitNow = true; for (let i = 0; i < 8; i++) PF.rect(cx + Math.cos(i) * (u - 0.5) * 50, y + 22 + Math.sin(i) * (u - 0.5) * 40, 2, 2, 0xf0802a, 1); if (id === 'furnace') PF.text('+연료', cx, y + 4, 0, GREEN, 1, 0.5); } }
+    else if (id === 'flame' || id === 'plow' || id === 'gyro') { for (let i = 0; i < 9; i++) PF.rect(x + wave(i) * w, y + (wave(i * 3) * h + t * 170) % h, 1, 9, 0xffe9a0, 0.6); PF.text('속도 업', cx, y + 3, 0, 0xffe9a0, 1, 0.5); if (id === 'gyro') dx = Math.sin(t * 4.5) * 12; else if (id === 'plow') for (let i = 0; i < 10; i++) { const q = (t * 2 + i / 10) % 1, sd = i % 2 ? 1 : -1; PF.rect(cx + sd * (4 + q * 22), ty + 2 - q * 6 + q * q * 20, 3, 3, i % 3 ? 0x86543a : 0xc99567, 1); } else for (let i = 0; i < 12; i++) { const q = (t * 2.6 + i / 12) % 1; PF.rect(cx + (i - 6) * q * 3, ty - q * 30, 4 - q * 2, 4 - q * 2, q < 0.4 ? 0xfff3b0 : 0xf0802a, 1); } }
+    else if (id === 'powder') { const g = y + 6; PF.rect(x, g, w, 9, 0x86543a, 1); PF.rect(x, g + 8, w, 1, 0xc99567, 1); if (u > 0.5) { for (let i = 0; i < 18; i++) { const a = i / 18 * 6.28, r = (u - 0.5) * 60; PF.rect(cx + Math.cos(a) * r, ty - 16 + Math.sin(a) * r, 3, 3, i % 2 ? 0xffa040 : 0xfff3b0, 1); } PF.rect(cx - 12, g, 24, 9, 0x241620, 1); } }
+    else if (['plug', 'rocket', 'twin', 'backfire'].indexOf(id) >= 0) { PF.rect(x + 2, y + 2, 9, h - 4, 0x120d16, 1); const z = 0.12 + Math.min(1, u * 2.5) * (id === 'rocket' ? 0 : id === 'plug' ? 0.14 : id === 'twin' ? 0.28 : 0.42), fh = h - 8, full = 1 - u * 0.9; PF.rect(x + 3, y + 4 + fh * (1 - full), 7, fh * full, 0xf0802a, 1); PF.rect(x + 3, y + 4 + fh * (1 - Math.min(z, full)), 7, fh * Math.min(z, full), 0x4fb4f0, 1); PF.text(id === 'rocket' ? '더 세게' : '넓게', cx + 5, y + 3, 0, 0xbff0ff, 1, 0.5); if (boo) for (let i = 0; i < 7; i++) PF.rect(x + 12 + wave(i) * (w - 12), y + 14 + (wave(i * 3) * h + t * 200) % (h - 14), 1, 10, 0xbff0ff, 0.7); }
+    else if (id === 'drum' || id === 'belt' || id === 'link' || id === 'ingot' || id === 'press' || id === 'warmer' || id === 'recycle' || id === 'dynamo' || id === 'pact' || id === 'tank' || id === 'leech' || id === 'heart' || id === 'rage' || id === 'shell' || id === 'wisp' || id === 'plate' || id === 'engine' || id === 'amp') {
+        const fv = PARTS[id].v[0], full = id === 'tank' ? (u < 0.5 ? 1 - u * 2 : Math.min(0.45, (u - 0.5) * 3)) : id === 'wisp' ? (u < 0.4 ? 0.4 - u : Math.min(1, (u - 0.4) * 5)) : id === 'warmer' ? 0.95 : id === 'leech' || id === 'plate' || id === 'engine' || id === 'recycle' || id === 'dynamo' ? (u < 0.5 ? 0.6 - u * 0.5 : 0.35 + Math.min(0.35, (u - 0.5) * 2)) : 0.45 + 0.5 * Math.min(1, Math.max(0, u - 0.3) * 3);
+        if (id === 'recycle' && u < 0.5) rock(w / 2 + 3, 8 + u * 46, 0.8); if ((id === 'leech' || id === 'pact') && u < 0.5) PF.sprx('grub' + Math.floor(t * 5) % 2, cx, y + 8 + u * 46, 0, 0.6, 0.6, WHITE, 1); if (id === 'plate' || id === 'engine') for (let i = 0; i < 3; i++) if (u < 0.5) PF.sprx('ore' + i, cx + (i - 1) * 6, y + 4 + u * 50 - i * 7, 0, 0.6, 0.6, WHITE, 1);
+        if (id === 'rage') dx = Math.sin(t * 5) * 8; PF.rect(x + 2, y + 2, 7, h - 4, 0x120d16, 1); const fh = Math.round((h - 8) * full); PF.rect(x + 3, y + h - 4 - fh, 5, fh, full > 0.6 ? 0xf5c042 : 0xf0802a, 1); if (u > 0.5) PF.text(id === 'engine' || id === 'plate' || id === 'leech' || id === 'tank' ? '+연료' : id === 'wisp' ? '부스트!' : id === 'warmer' ? '공짜!' : id === 'pact' ? '구간 +' : id === 'recycle' || id === 'dynamo' ? '+연료' : '연료 업', cx + 4, y + 3, 0, GREEN, 1, 0.5);
+    }
+    else if (id === 'cell' || id === 'fusebox' || id === 'coil' || id === 'rod' || id === 'storm') {
+        const ps = id === 'cell' ? [[10, 20]] : id === 'fusebox' ? [[10, 14], [w - 10, 24], [w / 2, 10]] : id === 'coil' ? [[9, 20], [w - 10, 30]] : id === 'rod' ? [[w - 13, 24]] : [[8, 14], [w / 2, 12], [w - 9, 18], [10, 48], [w - 10, 50]], z = u > 0.45 && u < 0.62; for (const q of ps) { if (u < 0.5) { if (id === 'rod' || (id === 'storm' && q[0] === w / 2)) PF.sprx('grub' + Math.floor(t * 5) % 2, x + q[0], y + q[1], 0, 0.6, 0.6, WHITE, 1); else rock(q[0], q[1], 0.9); } else if (u < 0.8) for (let i = 0; i < 6; i++) PF.rect(x + q[0] + Math.cos(i) * (u - 0.45) * 50, y + q[1] + Math.sin(i) * (u - 0.45) * 50, 2, 2, 0xbfe8ff, 1); if (z) { PF.glow(true); bolt(cx, ty + 12, x + q[0], y + q[1], Math.floor(t * 30), 0x58a8ea, 3); bolt(cx, ty + 12, x + q[0], y + q[1], Math.floor(t * 30), 0xeaffff, 1); PF.glow(false); } } if (id === 'rod' && u > 0.55) PF.text('돈 2배', cx, y + 3, 0, GOLD, 1, 0.5);
+    }
+    else if (id === 'gear' || id === 'bit' || id === 'saw' || id === 'chain' || id === 'shaft' || id === 'damper' || id === 'whirl' || id === 'lantern') { const blue = id === 'shaft'; for (let i = 0; i < 4; i++) { const ry = at(i * 26), rx = blue || id === 'damper' ? w / 2 : w / 2 + (i % 2 ? 9 : -9) * dsz, lim = ty - 8 * dsz; if (ry + y < lim) rock(rx, ry, 0.75, 'st010'); else if (ry + y < lim + 16) for (let j = 0; j < 6; j++) PF.rect(x + rx + Math.cos(j * 2) * (ry + y - lim + 3), y + ry - j, 2, 2, 0xc99567, 1); } }
+    else if (id === 'gyro') { dx = Math.sin(t * 4.5) * 14; for (let i = 0; i < 3; i++) PF.rect(cx + dx - Math.cos(t * 4.5) * (12 + i * 5), ty + 12 + i * 6, 6, 1, 0xbff0ff, 0.7); }
+    else if (id === 'spring') { const d = u < 0.35 ? 0 : 1; if (d) for (let i = 0; i < 9; i++) PF.rect(x + wave(i) * w, y + (wave(i * 3) * h + t * 260) % h, 1, 12, 0xfff3b0, 0.8); else PF.text('꾹...', cx, y + 4, 0, DIM, 1, 0.5); if (d) rock(w / 2, (t * 90) % (h * 0.5), 0.7); }
+    else if (id === 'magnet' || id === 'piggy' || id === 'safe' || id === 'finder' || id === 'sprayer') { if (id === 'magnet') for (let i = 0; i < 6; i++) { const a = i / 6 * 6.28 + 0.4, r = 30 * (1 - ease); if (r > 3) PF.sprx('ore' + i % 3, cx + Math.cos(a) * r, ty + 8 + Math.sin(a) * r, 0, 0.6, 0.6, WHITE, 1); } else if (id === 'finder') for (let i = 0; i < 6; i++) PF.sprx('ore' + i % 3, x + 7 + wave(i) * (w - 14), y + (wave(i * 5) * h + t * 26) % (h * 0.5), 0, 0.6, 0.6, WHITE, 1); else { for (let i = 0; i < 4; i++) PF.sprx('coin' + Math.floor(t * 8 + i) % 4, cx + (i - 1.5) * 9, y + 14 - Math.abs(Math.sin(t * 4 + i)) * 7, 0, 1, 1, WHITE, 1); PF.text('돈 더!', cx, y + 20, 0, GOLD, 1, 0.5); } }
+    else { rock(12, at(0), 0.7, 'st001'); rock(w - 12, at(44), 0.7, 'st002'); }
+    DS = dsz; if (boo) { PF.glow(true); PF.sprx('glow', cx, ty + 30, 0, 0.8, 1.1, 0x58a8ff, 0.6); PF.glow(false); } drawShip(LK, cx + dx, ty, dx * 0.02, sc, S.t * 1.4, (id === 'spring' && u > 0.35) || boo ? 1.6 : 0.8, S.t); DS = 1; PF.noclip();
+}
+function drawShop() {
+    const L = lay(), ig = SCR === 'ignite'; backdrop(); drawGrid(L); drawParts(L, IG.lit); if (!ig || IG.phase === 0) drawStars(L); if (ig) return; topBar(); drawSide(L); const w = slotW();
+    for (let i = 0; i < R0.storeMax; i++) { const x = 6 + i * (w + 1); PF.nine('slot', x, L.store, w, 22, WHITE, 1); const p = R0.store[i]; if (!p || (D.on && D.moved && D.uid === p.uid)) continue; const sz = Math.min(18 / Math.max(PARTS[p.id].w, PARTS[p.id].h), (w - 4) / Math.max(PARTS[p.id].w, PARTS[p.id].h), 14); drawPart(p.id, p.lv, p.rot, x + w / 2, L.store + 11, sz, popOf(p.uid), 1, WHITE); if (p.lv > 1) PF.rect(x + 4, L.store + 18, w - 8, 2, LVC[p.lv], 1); if (S.sel === p.uid) frame(x, L.store, w, 22, CREAM); }
+    if (R0.store.length === 0) PF.text('창고', 6 + (w + 1) * R0.storeMax / 2, L.store + 6, 0, 0x6b5a68, 1, 0.5);
+    const rl = rollsLeft(R0), dyr = button('roll', 139, L.store, 73, 22, 'btng', rl > 0); PF.text(rl > 0 ? '새로고침 ' + (rollCost(R0) === 0 ? '공짜' : rollCost(R0)) : '새로고침 끝', 175, L.store + 6 + dyr, 0, rl > 0 ? CREAM : DIM, 1, 0.5); drawInfo(L);
+    if (D.on && D.moved && D.from !== 'shop') { const p = partOf(D.uid); PF.nine(D.y > L.info + 8 ? 'btnr' : 'btng', 5, L.shop, 206, 64, WHITE, 1); PF.text('여기에 놓으면 팔기', 108, L.shop + 15, 1, CREAM, 1, 0.5); if (p) PF.text('+' + sellPrice(R0, p) + '원', 108, L.shop + 33, 1, GOLD, 1, 0.5); } else for (let i = 0; i < 3; i++) drawCard(i, cardX(i), L.shop);
+    const dy = button('launch', 5, L.btn, 206, 27, messy() ? 'btng' : 'btn', true); if (messy()) PF.text('삐져나온 부품이 있음', 108, L.btn + 7 + dy, 1, 0xff9a80, 1, 0.5); else PF.text('발진', 108, L.btn + 4 + dy, 2, WHITE, 1, 0.5); if (D.on && D.moved) drawDrag(L);
+    if (S.msgT > 0) { const mw = PF.width(S.msg, 1) + 18, a = Math.min(1, S.msgT * 4); PF.nine('pnl2', 108 - mw / 2, L.info - 26, mw, 20, WHITE, a); PF.text(S.msg, 108, L.info - 23, 1, 0xffb09a, a, 0.5); } drawBooms(); drawUiSparks(); drawCoins(); drawPops(); hintShop(L);
+}
+function drawCard(i, x, y) {
+    const o = R0.shop[i], c = priceOf(o.id), d = PARTS[o.id], sel = S.selShop === i, drag = D.on && D.moved && D.from === 'shop' && D.idx === i, dx = S.shakeId === 'card' + i && S.shakeT > 0 ? Math.round(Math.sin(S.shakeT * 60) * 2) : 0, yy = y + Math.round((1 - back(clamp((S.t - i * 0.06) / 0.22, 0, 1))) * 26); PF.nine('card' + (isX(o.id) ? 1 : Math.max(0, Math.min(2, d.r - 2))), x + dx, yy, 68, 64, isX(o.id) ? 0xc8ffc0 : WHITE, o.sold ? 0.35 : 1); if (o.sold) return;
+    if (!o.rv && !isX(o.id) && d.r >= 3) { const q = clamp(S.t / revAt(o, i), 0, 1), j = q * (d.r === 4 ? 2.4 : 1.2), rc = RCOL[d.r]; rays(x + 34, yy + 32, 20 + q * (d.r === 4 ? 46 : 26), rc, q * 0.7); PF.nine('card2', x + rnd(-j, j), yy + rnd(-j, j), 68, 64, d.r === 4 ? 0xffe9a0 : 0xe0b8ff, 1); PF.textx('?', x + 34 + rnd(-j, j), yy + 32, 2, 1.6 + q * 0.6, Math.sin(S.t * 30) * 0.1 * q, rc, 1); return; }
+    if (!isX(o.id)) { const rc = RCOL[d.r]; if (d.r >= 3) { PF.clip(x + 2, yy + 2, 64, 60); rays(x + 34, yy + 28, 34, rc, d.r === 4 ? 0.5 : 0.28); PF.noclip(); } if (d.r >= 2) frame(x + dx, yy, 68, 64, rc); if (d.r === 4) for (let k = 0; k < 3; k++) { const q = (S.t * 0.5 + k / 3) % 1, a = wave(k * 7 + Math.floor(S.t * 0.5 + k / 3)); PF.rect(x + 6 + a * 56, yy + 56 - q * 50, 2, 2, 0xfff3b0, Math.sin(q * 3.14)); } if (d.r === 2) { const q = (S.t * 0.45 + i * 0.2) % 1.6; if (q < 1) { PF.clip(x + 2, yy + 2, 64, 60); PF.glow(true); PF.bit(x - 10 + q * 90, yy + 32, 90, 6, 1.1, 0xa8dcff, 0.16); PF.glow(false); PF.noclip(); } } } if (sel) frame(x, yy, 68, 64, CREAM);
+    let rot = o.rot, sz = Math.min(20, 41 / hOf2(o.id, rot), 58 / wOf(o.id, rot)); const mate = duoOf(o.id).some(q => R0.ship.concat(R0.store).some(p => p.id === (q.a === o.id ? q.b : q.a))); if (!drag) drawPart(o.id, 1, rot, x + 34 + dx, yy + 28, sz, sel ? 1 + 0.03 * Math.sin(S.t * 6) : 1, 1, WHITE);
+    const have = owned(R0, o.id) > 0 && !isX(o.id); if (o.fit || have || mate) { const s = have ? '합체' : mate ? '짝!' : '맞음', g = have ? GOLD : mate ? 0xffe070 : GREEN; PF.nine('pnl2', x + 38, yy - 5, 30, 14, WHITE, 1); PF.text(s, x + 53, yy - 3, 0, g, 1, 0.5); } if (!isX(o.id)) PF.spr('f' + d.f, x + 5, yy + 17, WHITE, 1); PF.text(isX(o.id) ? '칸 늘리기' : d.name, x + 34 + dx, yy + 50, 0, isX(o.id) ? FCOL.X : RCOL[d.r], 1, 0.5); PF.spr('coin0', x + 5 + dx, yy + 5, WHITE, 1); label('' + c, x + 15 + dx, yy + 4, 0, R0.money >= c ? GOLD : 0xe0705c, 1, 0);
+}
+function drawInfo(L) {
+    const y = L.info; PF.nine('pnl', 5, y, 206, 60, WHITE, 1); let id = '', lv = 1, act = '', v = 0; const p = S.sel > 0 ? partOf(S.sel) : undefined; if (p) { id = p.id; lv = p.lv; act = 'own'; const e = CC.eq.find(q => q.uid === p.uid); if (e) v = e.v; } else if (S.selShop >= 0 && !R0.shop[S.selShop].sold) { id = R0.shop[S.selShop].id; act = 'shop'; }
+    if (id === '') { PF.text(R0.gate < GOAL ? '목표: 문 ' + GOAL + '개 부수고 지상으로' : '더 깊이 도전 중', 13, y + 5, 1, GOLD, 1, 0); PF.text((R0.gate + 1) + '번째 문까지 발진 ' + R0.tries + '번. 다 쓰면 끝', 13, y + 22, 0, R0.tries === 1 ? 0xff8a70 : CREAM, 1, 0); star(18, y + 39, 'any', true, 1, 0.8); PF.text('별을 전부 켜면 효과 2~3.5배', 27, y + 35, 0, CREAM, 1, 0); PF.text('짝이 맞는 부품은 붙이면 조합', 27, y + 46, 0, GOLD, 1, 0); { const dy = button('music', 172, y + 32, 34, 13, 'btng', true); PF.text('음악', 189, y + 34 + dy, 0, MUSOFF ? 0x6b5a68 : CREAM, 1, 0.5); const d2 = button('mute', 172, y + 45, 34, 13, 'btng', true); PF.text('소리', 189, y + 47 + d2, 0, MUTED ? 0x6b5a68 : CREAM, 1, 0.5); } return; }
+    const d = PARTS[id]; if (!isX(id)) PF.spr('f' + d.f, 12, y + 7, WHITE, 1); PF.text(d.name, isX(id) ? 13 : 25, y + 5, 1, isX(id) ? FCOL.X : RCOL[d.r], 1, 0); if (!isX(id)) { const t = RNAME[d.r] + ' ' + roleOf(id), w = PF.width(t, 0) + 12; PF.nine('pnl2', 9, y - 9, w, 14, WHITE, 1); PF.text(t, 15, y - 7, 0, RCOL[d.r], 1, 0); } if (lv > 1) PF.text('+' + (lv - 1), 30 + PF.width(d.name, 1), y + 7, 0, LVC[lv], 1, 0);
+    if (isX(id)) { PF.text('배 옆에 끌어다 붙이면 칸이 늘어남', 13, y + 21, 0, CREAM, 1, 0); PF.text('한 번 붙이면 못 뗌', 13, y + 34, 0, DIM, 1, 0); }
+    else { const ls = PF.wrap(d.d(v || d.v[lv - 1]), 0, 192), dd = duoOf(id)[0]; for (let i = 0; i < Math.min(2, ls.length); i++) PF.text(ls[i], 13, y + 18 + i * 10, 0, CREAM, 1, 0); { const ft = '연료 ' + Math.round(d.fuel * LVF[lv - 1]), fx = 30 + PF.width(d.name, 1) + (lv > 1 ? 18 : 0), room = rotsOf(id) > 1 ? 124 : 162; if (fx + PF.width(ft, 0) <= room) PF.text(ft, fx, y + 7, 0, DIM, 1, 0); else if (fx + PF.width(ft.slice(3), 0) <= room) PF.text(ft.slice(3), fx, y + 7, 0, ORANGE, 1, 0); } const ns = d.s.length, who = d.st === 'any' ? '아무 부품' : d.st === 'empty' ? '빈칸' : FAM[d.st].name + ' 부품', y3 = y + (ls.length > 1 ? 38 : 33); star(18, y3 + 5, d.st, true, 1, 0.8); PF.text(d.st === 'empty' ? '빈칸이라야 켜짐. 다 켜면 1.5배' : who + ' +20%씩, ' + ns + '개 다 켜면 ' + n1(starMul(ns, ns)) + '배', 27, y3, 0, FCOL[d.st], 1, 0);
+        if (dd) { const ot = dd.a === id ? dd.b : dd.a, on = CC.duos.some(q => q.q === dd); PF.text('짝 ' + PARTS[ot].name + ': ' + dd.d, 13, y3 + (ls.length > 1 ? 10 : 12), 0, on ? GOLD : 0xb09a5a, 1, 0); } }
+    if (rotsOf(id) > 1) { const dy = button('rot', 126, y + 3, 36, 15, 'btng', true); PF.text('돌리기', 144, y + 5 + dy, 0, CREAM, 1, 0.5); } if (act === 'own') { const dy = button('sell', 164, y + 3, 43, 15, 'btng', true); PF.text('팔기 ' + sellPrice(R0, p), 185, y + 5 + dy, 0, GOLD, 1, 0.5); } else { const ok = R0.money >= priceOf(id), dy = button('buy', 164, y + 3, 43, 15, ok ? 'btn' : 'btng', true); PF.text('사기 ' + priceOf(id), 185, y + 5 + dy, 0, ok ? INK : DIM, 1, 0.5); }
+}
+function drawDrag(L) { if (D.gx > -50) for (const c of cellsOf(D.id, D.rot)) PF.spr('ghost', L.gx + (D.gx + c[0]) * CELL, L.gy + (D.gy + c[1]) * CELL, D.ok === 2 ? 0x9cd68a : 0xff6a50, 0.55); if (D.gx > -50) { const x = L.gx + (D.gx + wOf(D.id, D.rot) / 2) * CELL, y = L.gy + (D.gy + hOf2(D.id, D.rot) / 2) * CELL; drawPart(D.id, D.lv, D.rot, x, y - 2, 20, 1.04, 1, WHITE); drawStars(L); } else drawPart(D.id, D.lv, D.rot, Math.round(D.x), Math.round(D.y) - 18, 20, 1.08, 1, WHITE); }
+function hintShop(L) { if (HINTS >= 2 || D.on || SCR !== 'shop') return; const b = Math.round(Math.sin(S.t * 5) * 2); if (HINTS === 0 && S.selShop < 0) { if (S.sel > 0) return; PF.nine('btn', 10, L.store - 24 + b, 136, 18, WHITE, 1); PF.text('아래 카드를 눌러 보기', 78, L.store - 20 + b, 0, INK, 1, 0.5); } else if (HINTS === 0) { PF.nine('btn', 30, L.store - 24 + b, 112, 18, WHITE, 1); PF.text('한 번 더 누르면 사기', 86, L.store - 20 + b, 0, INK, 1, 0.5); } else if (R0.money < 60) { PF.nine('btn', 52, L.btn - 20 + b, 112, 18, WHITE, 1); PF.text('다 됐으면 발진', 108, L.btn - 16 + b, 0, INK, 1, 0.5); } }
+function backdrop() { PF.view(1); PF.begin(0); PF.ground(200, 108, 9999, RUNK, RUNK, 99999, -9999, 0, 0); PF.ambient(0.34, 0.29, 0.33); PF.light(162, 60, 150, 0.62, 0.5, 0.34); PF.light(40, 40, 120, 0.2, 0.16, 0.14); compose(); }
+function stepShop(dt) { S.t += dt; stepReveal(dt); S.demoT += dt; S.spin += dt * 0.35; S.shakeT -= dt; S.msgT -= dt; S.punch = Math.max(0, S.punch - dt * 5); S.dispP = Math.abs(S.dispP - EST.m) < 0.6 ? EST.m : lerp(S.dispP, EST.m, Math.min(1, dt * 13)); S.moneyShown = Math.abs(S.moneyShown - R0.money) < 1 ? R0.money : lerp(S.moneyShown, R0.money, Math.min(1, dt * 12)); stepUi(dt); stepCoins(dt); stepPops(dt); }
+/* ---------- 점화: 부품이 하나씩 켜지고 연료가 자란다 ---------- */
+const IG = { i: 0, t: 0, wait: 0, P: 0, lit: {}, phase: 0, y: 0, vy: 0, fast: 1, big: 1 }; let IC;
+function startIgnite() { IC = calc(R0); SCR = 'ignite'; Object.assign(IG, { i: 0, t: 0, wait: 0.3, P: IC.base, lit: {}, phase: 0, y: 0, vy: 0, fast: 1, big: 1 }); S.sel = 0; S.selShop = -1; HINTS = Math.max(HINTS, 2); sfx('lever', 0.9, 1); hit(3, 1, 0); }
+function stepIgnite(rdt) {
+    const dt = rdt * IG.fast; S.t += rdt; S.spin += dt * (0.5 + IG.i * 0.3 + IG.phase * 8); IG.t += dt; IG.big = lerp(IG.big, 1, Math.min(1, rdt * 9)); for (const k in IG.lit) IG.lit[k] = Math.max(0.12, IG.lit[k] - rdt * 2.4); stepUi(rdt); stepPops(rdt);
+    if (IG.phase === 0) { IG.wait -= dt; if (IG.wait > 0) return; if (IG.i >= IC.steps.length) { IG.phase = 1; IG.t = 0; IG.P = IC.P; IG.big = 1.7; hit(6, 4, 0.05); blink(0.2, 0xffd890); sfx('slam', 1, 0.7); sfx('thud', 1, 0.7); punch(0.07); PF.duck(0.6); return; }
+        const s = IC.steps[IG.i], n = IG.i, p = partOf(s.uid); let x = 108, y = 90, c = CREAM; IG.P = s.to; if (p) { const q = centerOf(p); x = q[0]; y = q[1]; c = FCOL[PARTS[p.id].f]; IG.lit['u' + p.uid] = 1; popPart(p.uid); }
+        if (s.kind === 'add') { IG.big = 1.15; pop('+' + fmt(s.v), x, y - 8, 1, c, 0.7, 1.1); burst(x, y, 5, 90, c); sfx('add', 0.55, Math.pow(2, Math.min(24, n) / 12)); hit(0.8, 0, 0); IG.wait = Math.max(0.05, 0.17 * Math.pow(0.93, n)); } else { const b = clamp(log2(s.v) + 0.3, 0.3, 3); IG.big = 1.25 + b * 0.2; pop('×' + fmtMul(s.v), x, y - 8, 2, c, 0.62, 1 + b * 0.18); burst(x, y, 10 + Math.round(b * 8), 150 + b * 60, c); sfx('mul', 0.6 + b * 0.13, 0.85 + Math.min(1, n * 0.03)); hit(2 + b * 2, 0.5 + b * 0.5, 0.02); IG.wait = Math.max(0.09, 0.27 * Math.pow(0.95, n)); } IG.i++; }
+    else if (IG.phase === 1) { hit(1 + IG.t * 5, 0, 0); if (IG.t > 0.5) { IG.phase = 2; IG.t = 0; sfx('launch', 0.9, 1.1); hit(9, 4, 0); blink(0.3, 0xffc070); } } else { IG.vy += 2600 * dt; IG.y += IG.vy * dt; if (IG.y > PF.H + 60) { SCR = 'fly'; startFly(R0, IC); } }
+}
+function drawIgnite() {
+    drawShop(); const L = lay(), x = 182 + (IG.phase > 0 ? rnd(-1.5, 1.5) : 0), y = L.gy + 20 - IG.y, H = PF.H, j = IG.phase === 0 ? Math.min(0.5, IG.i * 0.05) : IG.phase === 1 ? 0.6 + IG.t : 1.7; drawShip(LK, Math.round(x), Math.round(y), 0, 0.9, S.spin, j, S.t);
+    const yy = L.store + Math.floor((H - L.store) * 0.42), t = fmt(Math.round(IG.P)), w = PF.width(t, 3), f = Math.min(1.7, 176 / Math.max(1, w)); PF.nine('pnl', 8, yy - 48, 200, 96, WHITE, 1); PF.text('연료', 108, yy - 38, 1, DIM, 1, 0.5); PF.textx(t, 108, yy + 6, 3, f * IG.big, IG.big > 1.1 ? (IG.big - 1) * 0.08 * (IG.i % 2 === 0 ? 1 : -1) : 0, GOLD, 1); drawUiSparks(); drawPops();
+}
+
+
+"use strict";
+/* 화면 흐름: 제목, 이야기, 이번 판 재료, 성적표, 고르기, 끝 */
+let SCR = 'title', HINTS = 0, DEMO = false, MUTED = false, MUSOFF = false, TT = 0, BEST = 0, CLEARS = 0, RUNS = 0, SEEN = false, SAVED = '', storyI = 0;
+const keys = {};
+const STORY = ['지하 마을. 인구 43명. 하늘은 없다.', '천장 위에 뭐가 있냐고 물으면\n어른들은 밥이나 먹으라고 했다.', '밥은 먹었다.\n그래도 궁금했다.', '고철을 모아 배를 만들었다.\n앞에 드릴을 달았다.'];
+const QUIP = ['천장은 생각보다 두꺼웠다.', '마을에서는 저녁이 식고 있었다.', '위에서 뭔가 떨어졌다. 나였다.', '바닥이 제일 익숙하다.', '드릴은 멀쩡하다. 자존심이 문제다.', '어른들은 그럴 줄 알았다고 했다.'];
+const GQ = ['문이 있다는 건\n누가 잠갔다는 뜻이다.', '이 문도 밖에서 잠겨 있었다.', '자석은 고철을 좋아한다.\n우리 배도 고철이다.', '안쪽에 손톱자국이 있다.', '위에서 잠갔다.\n확실하다.', '빛이 샌다.'];
+function compose() { const a = Math.min(9, shake); PF.compose(a > 0.3 ? Math.round(rnd(-a, a)) : 0, a > 0.3 ? Math.round(rnd(-a, a)) : 0); PF.begin(1); HOT = []; }
+function bigBtn(id, x, y, w, s, st) { const dy = button(id, x, y, w, 30, st, true); PF.text(s, x + w / 2, y + 5 + dy, 2, WHITE, 1, 0.5); }
+function musBtn(x, y) { const dy = button('music', x, y, 43, 16, 'btng', true); PF.text(MUSOFF ? '음악 끔' : '음악 켬', x + 22, y + 3 + dy, 0, MUSOFF ? DIM : CREAM, 1, 0.5); }
+/* 장면마다 음악의 겹을 고른다 */
+function bgm() {
+    if (MUSOFF) { PF.music(0, 0, 0, 9000); return; } const k = 0.5;
+    if (SCR === 'fly') { if (V.mode < 2) PF.music(0.62 * k, 0.72 * k, V.bo || V.rush ? 0.95 * k : 0, 12000); else if (V.mode === 6) PF.music(0.8 * k, 0.7 * k, 0.8 * k, 12000); else PF.music(0.6 * k, 0, 0, 500); }
+    else if (SCR === 'ignite') PF.music(0.5 * k, 0.5 * k, 0, 2600); else if (SCR === 'over') PF.music(0.6 * k, 0, 0, 600); else if (SCR === 'end') PF.music(0.85 * k, 0.5 * k, 0, 12000); else if (SCR === 'shop' && REV.hush > 0) PF.music(0.35 * k, 0, 0, 350); else PF.music(0.85 * k, 0, 0, SCR === 'title' || SCR === 'intro' ? 2400 : 8000);
+}
+function muteBtn() { musBtn(PF.W - 48, 24); const dy = button('mute', PF.W - 48, 5, 43, 16, 'btng', true); PF.text(MUTED ? '소리 끔' : '소리 켬', PF.W - 26, 8 + dy, 0, MUTED ? DIM : CREAM, 1, 0.5); }
+function cavern(dim) { PF.view(1); PF.begin(0); PF.ground(200, 108, 9999, 0, 0, 99999, -9999, 0, 0); PF.ambient(dim, dim * 0.9, dim * 0.95); }
+function village(y0) {
+    for (let i = 0; i < 9; i++) {
+        const w = 18 + Math.floor(wave(i * 3) * 14), h = 26 + Math.floor(wave(i * 5 + 1) * 46), x = -6 + i * 25, y = y0 - h;
+        PF.nine('pnl', x, y, w, h + 12, WHITE, 1);
+        for (let a = 0; a < Math.floor(h / 14); a++)
+            for (let b = 0; b < Math.floor(w / 11); b++)
+                if (wave(i * 11 + a * 7 + b * 3) > 0.42) {
+                    PF.rect(x + 5 + b * 10, y + 6 + a * 13, 4, 6, wave(i + a + b * 5) > 0.3 ? 0xf5c86a : 0xe89a4a, 1);
+                    PF.light(x + 7 + b * 10, y + 9 + a * 13, 22, 0.5, 0.34, 0.14);
+                }
+    }
+    PF.rect(0, y0, 216, PF.H, 0x120d16, 1);
+}
+function drawIntro() {
+    const H = PF.H, y0 = Math.floor(H * 0.62);
+    cavern(0.42);
+    village(y0);
+    if (storyI >= 3) {
+        const l = { fire: false, volt: false, saw: false, curse: false, gold: false };
+        drawShip(l, 108, y0 - 104, 0, 1, TT * 0.4, 0, TT);
+        PF.light(108, y0 - 70, 90, 0.9, 0.75, 0.5);
+    }
+    compose();
+    const ls = STORY[storyI].split('\n');
+    for (let i = 0; i < ls.length; i++)
+        PF.text(ls[i], 108, y0 + 34 + i * 19, 1, CREAM, clamp(TT * 2.5 - i * 0.7, 0, 1), 0.5);
+    PF.text('눌러서 계속', 108, H - 24, 0, DIM, 0.6 + 0.4 * Math.sin(clockT * 4), 0.5);
+    const dy = button('skip', 160, 6, 50, 17, 'btng', true);
+    PF.text('건너뛰기', 185, 9 + dy, 0, CREAM, 1, 0.5);
+}
+
+const H0 = { rows: [], n: 0, t: 0, gates: 0, picks: [], crates: 0, kind: '' };
+function loadSave() { const a = PF.load('drill5').split(',').map(Number), g = i => a[i] > 0 ? a[i] : 0; BEST = g(0); CLEARS = g(1); RUNS = g(2); SEEN = g(3) === 1; HINTS = g(4); MUTED = g(5) === 1; MUSOFF = g(6) === 1; PF.mute(MUTED); SAVED = PF.load('drill6run'); }
+function saveAll() { PF.save('drill5', [BEST, CLEARS, RUNS, SEEN ? 1 : 0, HINTS, MUTED ? 1 : 0, MUSOFF ? 1 : 0].join(',')); }
+/* 조립장에 있을 때마다 판을 저장한다 */
+function saveRun() { PF.save('drill6run', JSON.stringify(Object.assign({}, R0, { r: R0.r.s }))); saveAll(); }
+function dropRun() { SAVED = ''; PF.save('drill6run', ''); }
+function resume() { try { const s = JSON.parse(SAVED), r = new Rng(1); r.s = s.r; s.r = r; if (!s.ship.every(p => PARTS[p.id])) throw new Error('old'); DEMO = false; R0 = s; POPS = []; COINS = []; enterShop(true); } catch (e) { dropRun(); startRun(); } }
+function boot() { loadSave(); toTitle(); }
+function toTitle() { const r = newRun(Math.floor(Math.random() * 1e9)); r.ship = []; r.relics = []; DEMO = true; r.gateHp = 1; R0 = r; refresh(); startFly(r, CC); V.P = V.P0 = V.peak = 1e15; LOOK = { fire: false, volt: false, saw: false, curse: false, gold: false }; SCR = 'title'; TT = 0; POPS = []; COINS = []; SAVED = PF.load('drill6run'); }
+function startRun() { DEMO = false; RUNS++; R0 = newRun(Math.floor(Math.random() * 1e9) + RUNS); POPS = []; COINS = []; saveAll(); still(); TT = 0; SCR = SEEN ? 'plan' : 'intro'; }
+/* ---------- 발진이 끝난 뒤: 부품별 성적표 ---------- */
+const WORD = {
+    boiler: e => `바위 ${e.n}개 녹임`, furnace: e => `바위 ${e.n}개 녹임`, ember: e => `부스트 중 ${e.n}개 녹임`, lava: e => `번져서 ${e.n}개 녹임`, tank: () => '비상 연료 씀', flame: () => '속도를 올림', plow: () => '속도를 올림', powder: e => `문을 ${e.won}% 깎음`, cell: e => `번개로 ${e.n}개 부숨`, coil: e => `번개로 ${e.n}개 부숨`, storm: e => `번개로 ${e.n}개 부숨`, rod: e => `괴물 ${e.n}마리 감전`, fusebox: e => `부스트 번개 ${e.n}번`, dynamo: e => `${e.n}번 발전`,
+    gear: e => `큰 드릴로 바위 ${e.n}개`, saw: e => `큰 드릴로 바위 ${e.n}개`, bit: e => `큰 드릴로 바위 ${e.n}개`, chain: e => `드릴 +${Math.round(e.w)}%까지 키움`, whirl: () => '부스트 드릴을 키움', lantern: () => '반부터 드릴을 키움', shaft: e => `바위 ${e.n}개 빨리 갈음`, damper: e => `바위 ${e.n}개 안 멈추고`, fork: e => `물결로 ${e.n}개 깸`, hyper: () => '처음부터 부스트', hole: e => `${e.n}개 삼킴`, sun: e => `번져서 ${e.n}개 녹임`, tesla: e => `메아리 번개 ${e.n}번`, titan: e => `바위 ${e.n}개 와작`, devil: e => `${e.n}번 되살아남`, midas: e => `바위 ${e.n}개를 금으로`, spring: e => `${e.n}번 돌진`, gyro: () => '속도와 조종을 올림', warmer: () => '첫 몇 초 공짜', recycle: e => `${e.n}번 재활용`,
+    plug: () => '부스트를 넓힘', twin: () => '부스트를 몇 배로', backfire: () => '부스트를 크게 넓힘', rocket: () => '부스트를 세게', leech: e => `괴물 ${e.n}마리 먹음`, pact: e => `구간 +${Math.round(e.n * e.v)}% (괴물 ${e.n})`, wisp: e => `연료 +${e.won}% 뽑음`, plate: e => `광석 ${e.n}개로 회복`, magnet: e => `광석 ${e.n}개 끌어옴`, finder: e => `광석 ${e.n}개 더 비싸게`, engine: e => `돈으로 ${e.n}번 충전`, sprayer: e => `부스트 돈벌이 ${e.n}번`
+};
+const ALWAYS = { heart: '연료를 키움', rage: '연료를 키움', shell: '연료를 키움', press: '연료를 키움', ingot: '연료를 키움', drum: '연료를 실음', link: '별을 켬', crown: '옆 별을 다 켬', belt: '옆 연료를 키움', amp: '옆 부품을 키움', piggy: '번 돈을 불림', safe: '돈을 벌어 옴' };
+function landed() {
+    PF.duck(0.3); const s = R0, d = depthOf(V.topY), lo = loOf(V.g0), climbed = Math.max(4, d - lo), used = clamp(V.spent / Math.max(1, V.spent + V.P), 0, 1), work = C0.base * used + EQ.reduce((a, e) => a + e.val + e.fuel * used, 0) + 1e-6; s.bestM = Math.max(s.bestM, d); s.bestP = Math.max(s.bestP, V.P0); BEST = Math.max(BEST, d); let got = V.money;
+    for (const e of ev('piggy')) { const q = Math.round(V.money * e.v / 100); e.won = q; got += q; } const sad = ev('heart').length > 0; let inc = sad ? 0 : C0.duo('돼지 금고') ? 150 : 50; for (const e of ev('safe')) { const q = Math.round(e.v); e.won = q; inc += q; }
+    H0.rows = EQ.map(e => { const m = Math.round(climbed * (e.val + e.fuel * used) / work), lazy = e.n === 0 && !ALWAYS[e.id]; return { id: e.id, lv: e.lv, s: lazy ? '연료만 보탬' : ALWAYS[e.id] || WORD[e.id](e), lazy, m, won: e.won, k: m + e.won * 0.5 }; }).sort((a, b) => b.k - a.k);
+    H0.top = { d, got, inc, sad, broke: V.broke }; s.money += got + inc; s.launches++; if (V.broke === 0) s.tries--; if (s.tries <= 0) s.over = true; H0.gates = V.broke; H0.crates = V.crates; H0.n = 0; H0.t = 0; RUNK = s.gate % 6; SCR = 'haul'; TT = 0; if (s.over) dropRun(); saveAll(); loopsOff();
+}
+function nextAfterHaul() {
+    TT = 0; still(); if (R0.over) { gameOver(false); return; }
+    if (H0.gates > 0) { H0.gates--; H0.picks = relicsFor(R0); SCR = 'relic'; H0.rv = false; sfx('open', 0.6, 1); return; } if (H0.crates > 0) { H0.crates--; H0.picks = cratesFor(R0); SCR = 'loot'; H0.rv = false; sfx('open', 0.6, 1.2); return; } enterShop();
+}
+function give(id) { refresh(); const p = gain(R0, id); if (!p) R0.money += Math.floor(priceOf(id) / 2); mergeAll(R0); }
+function gameOver(won) { if (won) CLEARS++; SCR = won ? 'end' : 'over'; TT = 0; still(); saveAll(); sfx(won ? 'open' : 'power', 0.9, 1); }
+/* ---------- 입력 ---------- */
+let dnX = 0, lastX = 0, down = false;
+function onDown(x, y) { down = true; dnX = x; lastX = x; const h = hotAt(x, y); press = h[0] === '!' ? '' : h; if (press !== '' && !press.startsWith('p_')) sfx('tick', 0.35, 1); if (SCR === 'shop') { if (press === '') { if (h[0] === '!') { shopTap(h.slice(1)); return; } shopDown(x, y); if (!D.on) { S.sel = 0; S.selShop = -1; } } } else if (SCR === 'ignite') IG.fast = 4; }
+function onMove(x, y) { if (!down) return; if (SCR === 'shop') shopMove(x, y); else if (SCR === 'fly' && V.mode < 3) { V.tx = clamp(V.tx + (x - lastX) * 2.3, 24, WORLD_W - 24); if (HINTS < 4 && Math.abs(x - dnX) > 24) { HINTS = 4; saveAll(); } } lastX = x; }
+function onUp(x, y) { if (!down) return; down = false; const h = hotAt(x, y), id = press; press = ''; if (SCR === 'shop' && D.on) { shopUp(x, y); return; } if (id === '' || h === id) tap(id); }
+function onKey(k, dn) {
+    keys[k] = dn; if (!dn) return;
+    if (k === 'space') { if (SCR === 'fly') return; else if (SCR === 'shop') shopTap('launch'); else if (SCR === 'ignite') IG.fast = 4; else tap(''); } if (k === 'r' && SCR === 'shop') { if (D.on && D.moved) { D.rot = (D.rot + 1) % rotsOf(D.id); sfx('rotate', 0.6, 1); shopMove(D.x, D.y); } else rotateSel(); }
+}
+function tap(id) {
+    if (id === 'music') { MUSOFF = !MUSOFF; saveAll(); return; }
+    if (id === 'mute') { MUTED = !MUTED; PF.mute(MUTED); saveAll(); return; }
+    if (SCR === 'title') { if (TT > 0.4) { if (id === 'cont') resume(); else if (id === 'new' || SAVED === '') { dropRun(); sfx('lever', 0.9, 1); startRun(); } } }
+    else if (SCR === 'intro') { if (id === 'skip' || storyI >= STORY.length - 1) { SEEN = true; storyI = 0; saveAll(); SCR = 'plan'; TT = 0; still(); } else { storyI++; TT = 0; sfx('tick', 0.5, 0.8); } }
+    else if (SCR === 'plan') { if (TT > 0.4) enterShop(); } else if (SCR === 'shop') shopTap(id);
+    else if (SCR === 'haul') { if (H0.n < H0.rows.length + 1) H0.n = 99; else nextAfterHaul(); }
+    else if ((SCR === 'loot' || SCR === 'relic') && id.startsWith('pick') && TT > 0.35) { const p = H0.picks[+id[4]]; if (PARTS[p]) give(p); else takeRelic(R0, p); sfx(SCR === 'relic' ? 'relic' : 'buy', 0.9, 1); nextAfterHaul(); }
+    else if (SCR === 'over') { if (id === 'again') startRun(); else if (id === 'home') toTitle(); }
+    else if (SCR === 'end') { if (id === 'again') { dropRun(); startRun(); } else if (id === 'go') { still(); nextAfterHaul(); } }
+}
+/* ---------- 한 박자 ---------- */
+function tick(dt0) {
+    const dt = Math.min(0.05, dt0); clockT += dt; TT += dt; bgm(); stepFeel(dt); if (freeze > 0) { freeze -= dt; return; }
+    if (SCR === 'title') { V.tx = MID + 40 * Math.sin(TT * 0.6); V.P = 1e15; updateFly(dt); shake = split = flash = freeze = zoom = 0; stepGrains(dt); POPS = []; COINS = []; if (V.y > 9000) toTitle(); }
+    else if (SCR === 'intro' || SCR === 'plan') { stepPops(dt); S.spin += dt; } else if (SCR === 'shop') stepShop(dt); else if (SCR === 'ignite') stepIgnite(dt);
+    else if (SCR === 'fly') {
+        if (V.mode < 2) { if (keys.left) V.tx = clamp((V.flip ? WORLD_W - V.x : V.x) - 90, 24, WORLD_W - 24); if (keys.right) V.tx = clamp((V.flip ? WORLD_W - V.x : V.x) + 90, 24, WORLD_W - 24); } updateFly(dt); stepGrains(dt * V.slow); stepPops(dt); stepCoins(dt); if (V.mode === 5 && V.mt > 0.5) landed();
+        if (V.mode === 6 && V.mt > 1.5) { landed(); H0.rows = []; gameOver(true); }
+    }
+    else if (SCR === 'haul') { H0.t += dt; stepGrains(dt); stepPops(dt); stepCoins(dt); if (H0.n < H0.rows.length + 1 && H0.t > 0.16) { H0.t = 0; H0.n++; sfx('add', 0.5, Math.pow(2, H0.n / 6)); } }
+}
+function draw() {
+    if (SCR === 'title') { drawWorld(); compose(); drawTitle(); } else if (SCR === 'intro') drawIntro(); else if (SCR === 'plan') drawPlan(); else if (SCR === 'shop') drawShop(); else if (SCR === 'ignite') drawIgnite();
+    else if (SCR === 'fly') { drawWorld(); compose(); drawHud(); drawCoins(); drawPops(); hintFly(); if (V.mode === 6) PF.rect(0, 0, 216, PF.H, 0xfffbe8, clamp(V.mt / 1.3, 0, 1)); }
+    else if (SCR === 'haul') { drawWorld(); compose(); drawHaul(); } else if (SCR === 'loot' || SCR === 'relic') drawPick(); else if (SCR === 'over') drawOver(); else if (SCR === 'end') drawEnd(); PF.end(split, flash, flashC, zoom);
+}
+function hintFly() {
+    const b = Math.round(Math.sin(clockT * 6) * 2); if (HINTS < 4 && !V.rush && V.t > 0.3 && V.mode === 0 && !V.bo) { PF.nine('btn', 36 + b * 2, PF.H * 0.74, 144, 20, WHITE, 1); PF.text('좌우로 끌어서 조종', 108 + b * 2, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
+    if (BEST === 0 && V.gr && !V.bo && HINTS >= 4) { PF.nine('btn', 24, PF.H * 0.74, 168, 20, WHITE, 1); PF.text('큰 바위는 오래 갈린다. 대신 큰돈!', 108, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
+    if (BEST === 0 && V.bo && V.boT < 2.5) { PF.nine('btn', 22, PF.H * 0.74, 172, 20, 0xbfe8ff, 1); PF.text('파란 구간부터 속도 두 배!', 108, PF.H * 0.74 + 4, 0, INK, 1, 0.5); }
+}
+function drawTitle() {
+    const H = PF.H, y = Math.floor(H * 0.40) + 42, s = Math.sin(clockT * 30) * 0.6; PF.sprx('logo0', 47 + s, y, 0, 1, 1, WHITE, 1); PF.sprx('logo1', 168 - s, y, 0, 1, 1, WHITE, 1); PF.sprx('logo2', 32, y - 40, 0, 1, 1, WHITE, 1); PF.nine('pnl', 58, y + 33, 100, 18, WHITE, 0.92); PF.text('개조 시험판', 108, y + 36, 0, GREEN, 1, 0.5);
+    if (SAVED !== '') { bigBtn('cont', 33, H * 0.74, 150, '이어서 파기', 'btn'); const dy = button('new', 58, H * 0.74 + 38, 100, 22, 'btng', true); PF.text('처음부터', 108, H * 0.74 + 43 + dy, 0, CREAM, 1, 0.5); } else { PF.nine('pnl', 33, H * 0.77, 150, 26, WHITE, 0.92); PF.text('눌러서 시작', 108, H * 0.77 + 5, 1, Math.floor(clockT * 2) % 2 === 0 ? GOLD : CREAM, 1, 0.5); }
+    if (BEST > 0) { PF.nine('pnl', 6, 5, 92, 16, WHITE, 0.92); PF.text('최고 ' + BEST + 'm', 13, 8, 0, CREAM, 1, 0); } muteBtn();
+}
+/* 이번 판에 나오는 세 계열 */
+function drawPlan() {
+    const H = PF.H, y = Math.floor(H * 0.09); backdrop(); PF.text('이번 판 재료', 108, y, 2, CREAM, 1, 0.5); PF.text('이 세 계열과 공용 부품이 나옴', 108, y + 23, 0, DIM, 1, 0.5); const show1 = { F: 'boiler', E: 'coil', G: 'gear', C: 'leech', M: 'magnet' };
+    R0.fams.forEach((f, i) => { const u = back(clamp((TT - i * 0.12) / 0.3, 0, 1)), yy = y + 44 + i * 70, x = 10 + Math.round((1 - u) * -210); PF.nine('card' + i % 3, x, yy, 196, 64, WHITE, 1); PF.rect(x + 8, yy + 7, 50, 50, FCOL[f], 0.14); PF.sprx('p_' + show1[f], x + 33, yy + 32, 0, 1, 1, WHITE, 1); PF.spr('f' + f, x + 68, yy + 15, WHITE, 1); PF.textx(FAM[f].name, x + 82 + PF.width(FAM[f].name, 1), yy + 20, 1, 2, 0, FCOL[f], 1); PF.text(FAM[f].verb, x + 68, yy + 39, 1, CREAM, 1, 0); });
+    PF.text('눌러서 조립장으로', 108, H - 34, 1, Math.floor(clockT * 2) % 2 === 0 ? GOLD : CREAM, 1, 0.5);
+}
+function drawHaul() {
+    const H = PF.H, q = H0.top, max = Math.floor((H - 180) / 17), rows = H0.rows.slice(0, max), h = 86 + Math.max(1, rows.length) * 17 + (H0.rows.length > max ? 12 : 0), y = Math.max(10, Math.floor((H - h - 56) / 2)); PF.rect(0, 0, 216, H, 0x0b080d, 0.45); PF.nine('pnl', 8, y, 200, h, WHITE, 1);
+    PF.text(q.d + 'm', 20, y + 8, 2, CREAM, 1, 0); PF.text(q.broke > 0 ? '문을 부쉈다!' : '연료가 다해 떨어짐', 196, y + 12, 0, q.broke > 0 ? GOLD : 0xff9a8a, 1, 1);
+    PF.text('번 돈 +' + q.got, 20, y + 31, 0, GOLD, 1, 0); PF.text(q.sad ? '지원금 없음' : '지원금 +' + q.inc, 110, y + 31, 0, q.sad ? 0xff8a70 : GOLD, 1, 0); PF.text('부스트 구간 ' + Math.round(V.bz) + '%   드릴 ' + Math.round(C0.size * 100) + '%', 20, y + 43, 0, 0x8fd8ff, 1, 0); PF.rect(18, y + 57, 180, 1, 0x6b5a68, 1); PF.text('부품이 한 일', 20, y + 61, 0, DIM, 1, 0); PF.text('벌어 준 높이', 196, y + 61, 0, DIM, 1, 1);
+    rows.forEach((r, i) => { if (i >= H0.n) return; const yy = y + 76 + i * 17, k = fitQ(r.id, 14) * (PARTS[r.id].w === 1 && PARTS[r.id].h === 1 ? 1.3 : 1); PF.sprx('q_' + r.id, 27, yy + 5, 0, k, k, r.lazy ? 0x8a7a86 : WHITE, 1); PF.text(r.s, 39, yy, 0, r.lazy ? 0xff9a8a : i === 0 ? GOLD : CREAM, 1, 0); if (r.won > 0 && (r.id === 'rod' || r.id === 'sprayer' || r.id === 'magnet' || r.id === 'piggy' || r.id === 'safe' || r.id === 'finder' || r.id === 'midas')) PF.text('+' + r.won + '원', 160, yy, 0, GOLD, 1, 1); PF.text('+' + r.m + 'm', 196, yy, 0, r.lazy ? DIM : GREEN, 1, 1); });
+    if (H0.rows.length > max) PF.text('그 밖에 ' + (H0.rows.length - max) + '개', 108, y + h - 17, 0, DIM, 1, 0.5);
+    if (H0.n > H0.rows.length) { const y1 = y + h + 6, n = triesOf(R0.gate), left = R0.tries; if (q.broke > 0) { label(R0.gate < GOAL ? '문 ' + R0.gate + '/' + GOAL + ' 돌파! 발진 기회 다시 참' : '돌파!', 108, y1, 1, GOLD, 1, 0.5); } else label(R0.over ? '발진 기회를 다 썼다' : '남은 발진 ' + left + '번', 108, y1, 1, left <= 1 ? RED : CREAM, 1, 0.5);
+        for (let i = 0; i < n; i++) { const lost = q.broke === 0 && i === left, u = clamp((TT - 1.2) / 0.5, 0, 1), px = 108 + (i - (n - 1) / 2) * 13; PF.sprx(i < left || (lost && u < 1) ? 'o2' : 'o2e', px + (lost && u < 1 ? rnd(-1, 1) * u * 2 : 0), y1 + 25, 0, 1, 1, lost && u < 1 ? RED : WHITE, 1); }
+        label(q.broke > 0 || R0.over ? '눌러서 계속' : '문까지 ' + Math.max(1, stratumOf(R0.gate).to - q.d) + 'm 모자랐다', 108, y1 + 36, 0, 0xd8c4c0, 1, 0.5); } drawCoins();
+}
+function drawPick() {
+    const H = PF.H, rel = SCR === 'relic', n = H0.picks.length, y = Math.floor(H * 0.10), ch = Math.min(82, Math.floor((H - y - 60) / 3) - 8); if (!H0.rv && TT > 0.32) { H0.rv = true; const m = Math.max(0, ...H0.picks.map(q => PARTS[q] && !isX(q) ? PARTS[q].r : 0)), q = H0.picks.findIndex(z => PARTS[z] && PARTS[z].r === m); if (m >= 3) rankShow(m, 44, y + 42 + q * (ch + 8) + ch / 2); } backdrop(); PF.text(rel ? '문 뒤에서 나온 것' : '상자 속 부품', 108, y, 2, GOLD, 1, 0.5); PF.text('하나만 고르기', 108, y + 22, 0, DIM, 1, 0.5);
+    H0.picks.forEach((id, i) => {
+        const u = back(clamp((TT - i * 0.09) / 0.28, 0, 1)), yy = y + 42 + i * (ch + 8) + Math.round((1 - u) * 80), part = PARTS[id], dy = button('pick' + i, 10, yy, 196, ch, rel && !part ? 'card2' : 'card' + (part ? Math.min(2, Math.max(0, part.r - 2)) : 2), true), cy = yy + ch / 2 + dy; let name, text, c;
+        if (part) { const sz = Math.min(20, 48 / Math.max(part.w, part.h)); drawPart(id, 1, 0, 44, cy, sz, 1, 1, WHITE); name = part.name; c = isX(id) ? FCOL.X : RCOL[part.r]; if (!isX(id)) { if (part.r >= 3) rays(44, cy, 30, RCOL[part.r], 0.5); drawPart(id, 1, 0, 44, cy, sz, 1, 1, WHITE); frame(10, yy + dy, 196, ch, RCOL[part.r]); PF.text(RNAME[part.r], 198, yy + ch - 15 + dy, 0, RCOL[part.r], 1, 1); } text = isX(id) ? `칸 ${part.c.length}개. 창고에서 끌어다 배에 붙이기` : part.d(part.v[0]); if (!isX(id)) { PF.spr('f' + part.f, 78, yy + 13 + dy, WHITE, 1); } } else { const r = RELICS[id]; PF.glow(true); PF.sprx('glow', 44, cy, 0, 1, 1, 0xc88a30, 0.5 + 0.2 * Math.sin(TT * 4 + i)); PF.glow(false); PF.sprx('rl_' + id, 44, cy, 0, 2, 2, WHITE, u); name = r.name; text = r.d; c = GOLD; }
+        PF.text(name, part && !isX(id) ? 91 : 78, yy + 11 + dy, 1, c, 1, 0); const ls = PF.wrap(text, 0, 116); for (let j = 0; j < ls.length; j++) PF.text(ls[j], 78, yy + 30 + j * 11 + dy, 0, CREAM, 1, 0); if (part && !isX(id) && owned(R0, id) > 0) PF.text('합체', 198, yy + 13 + dy, 0, GOLD, 1, 1);
+    });
+}
+function statRows(y) { const s = R0; [['가장 높이', s.bestM + 'm'], ['부순 문', s.gate + '개'], ['가장 많은 연료', fmt(s.bestP)], ['발진', s.launches + '번'], ['부순 괴물', s.kills + '마리']].forEach((a, i) => { PF.text(a[0], 32, y + i * 15, 0, CREAM, 1, 0); PF.text(a[1], 184, y - 2 + i * 15, 1, GOLD, 1, 1); }); }
+function drawOver() { const H = PF.H, y0 = Math.floor(H * 0.16); cavern(clamp(0.5 - TT * 0.5, 0.12, 0.5)); PF.light(108, y0 + 20, 120, 0.4, 0.2, 0.2); compose(); PF.text('발진 기회를 다 썼다', 108, y0, 1, RED, clamp(TT * 3, 0, 1), 0.5); PF.text((R0.gate + 1) + '번째 문을 못 부쉈다. 문 ' + R0.gate + '/' + GOAL, 108, y0 + 24, 0, CREAM, clamp(TT * 3 - 1, 0, 1), 0.5); PF.nine('pnl', 18, y0 + 46, 180, 88, WHITE, 1); statRows(y0 + 56); if (TT > 0.5) { bigBtn('again', 18, H - 92, 180, '다시 파기', 'btn'); const dy = button('home', 68, H - 48, 80, 20, 'btng', true); PF.text('처음으로', 108, H - 44 + dy, 0, CREAM, 1, 0.5); } }
+/* 지상: 처음 보는 하늘 */
+function drawEnd() {
+    const H = PF.H, hz = Math.floor(H * 0.52), sky = [0x3f8fd8, 0x54a2e2, 0x6cb4ea, 0x8cc8f0, 0xaedaf4, 0xd2ecf6, 0xf6f0d8]; PF.view(1); PF.begin(0); PF.ambient(1, 1, 1); sky.forEach((c, i) => PF.rect(0, Math.floor(hz * i / 7), 216, Math.ceil(hz / 7) + 1, c, 1));
+    const sy = 62; PF.glow(true); PF.sprx('glow', 160, sy, 0, 3.4 + Math.sin(TT * 2) * 0.2, 3.4 + Math.sin(TT * 2) * 0.2, 0xffe9a0, 0.8); PF.glow(false); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283 + TT * 0.15; PF.bit(160 + Math.cos(a) * 30, sy + Math.sin(a) * 30, 10, 3, a, 0xfff3b0, 0.9); } for (let y = -18; y <= 18; y++) { const w = Math.floor(Math.sqrt(18 * 18 - y * y)); PF.rect(160 - w, sy + y, w * 2, 1, y < -4 ? 0xfffbe0 : 0xffe070, 1); }
+    for (let c = 0; c < 3; c++) { const x = (wave(c * 9) * 260 + TT * (4 + c * 2)) % 270 - 30, y = 92 + c * 24; for (const q of [[0, 0, 26, 8], [6, -5, 14, 6], [-8, 3, 16, 5]]) PF.rect(x + q[0], y + q[1], q[2], q[3], 0xffffff, 0.92); }
+    for (let x = 0; x < 216; x += 2) { const h = 8 + Math.sin(x * 0.03 + 1) * 6 + Math.sin(x * 0.071) * 4; PF.rect(x, hz - h, 2, h + 4, 0x7cc080, 1); } PF.rect(0, hz, 216, H, 0x4f9a4a, 1); for (let i = 0; i < 90; i++) { const x = wave(i * 3) * 216, y = hz + 2 + wave(i * 5) * 46; PF.rect(x, y, 1, 3, i % 3 ? 0x7cc060 : 0xa8e080, 1); if (i % 11 === 0) PF.rect(x - 1, y - 1, 3, 2, i % 2 ? 0xffe070 : 0xf8a0b0, 1); }
+    PF.rect(0, hz + 52, 216, H, 0x6a4430, 1); for (let i = 0; i < 9; i++) PF.rect(76 + i * 7, hz + 4 - (i % 2) * 4, 8, 9, i % 2 ? 0x86543a : 0x6a4430, 1); const u = easeOut(TT * 0.9), ty = Math.round(lerp(hz + 30, hz - 104, u) + Math.sin(TT * 2) * 2 * u); drawShip(LK, 108, ty, 0, 0.95, TT, 0.9, TT); compose();
+    PF.nine('pnl', 34, 14, 148, 46, WHITE, 0.92); PF.textx('지상 도착!', 108, 31, 1, 2, 0, GOLD, 1); PF.text('문 3개를 다 부쉈다. 클리어!', 108, 44, 0, CREAM, 1, 0.5); PF.nine('pnl', 18, H - 178, 180, 86, WHITE, 1); statRows(H - 169); if (TT > 0.8) { bigBtn('again', 18, H - 86, 180, '다시 파기', 'btn'); const dy = button('go', 38, H - 48, 140, 22, 'btng', true); PF.text('이 배로 더 도전하기 (덤)', 108, H - 43 + dy, 0, CREAM, 1, 0.5); }
+}
+
+/* The DRILL - 웹 쪽 바닥: WebGL2 로 도트 그리기, 소리, 손가락, 저장 */
+const PF = (() => {
+  const cv = document.getElementById('c'), gl = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); if (!gl) { document.getElementById('msg').textContent = '이 브라우저에서는 화면을 그릴 수 없음 (WebGL2 필요)'; throw new Error('no webgl2'); }
+  const pf = { W: 216, H: 400, Z: 1, VW: 216, VH: 400, cx: 0 }, MASK_H = 1024, UP = 3, S = ATLAS.spr, F = ATLAS.fonts;
+  const VS = 'attribute vec2 p; attribute vec2 t; attribute vec4 c; varying vec2 v; varying vec4 k; uniform vec4 m; void main(){ gl_Position = vec4(p * m.xy + m.zw, 0., 1.); v = t; k = c; }', QS = 'attribute vec2 p; varying vec2 v; void main(){ v = p; gl_Position = vec4(p * 2. - 1., 0., 1.); }', HP = 'precision highp float;\n';
+  const prog = (vs, fs) => { const q = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, HP + fs]]) { const h = gl.createShader(t); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(h) + s); gl.attachShader(q, h); } gl.bindAttribLocation(q, 0, 'p'); gl.bindAttribLocation(q, 1, 't'); gl.bindAttribLocation(q, 2, 'c'); gl.linkProgram(q); const u = {}; const n = gl.getProgramParameter(q, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(q, i).name.replace('[0]', ''); u[a] = gl.getUniformLocation(q, a); } return { q, u }; };
+  const pS = prog(VS, 'varying vec2 v; varying vec4 k; uniform sampler2D a; void main(){ gl_FragColor = texture2D(a, v) * k; }'), pM = prog(VS, 'varying vec2 v; varying vec4 k; void main(){ gl_FragColor = vec4(.5 + (1. - length(v)) * k.r * 2.); }');
+  const pB = prog(QS, 'varying vec2 v; uniform sampler2D a; void main(){ gl_FragColor = texture2D(a, v); }'), pG = prog(QS, GROUND_GLSL), pC = prog(QS, COMPOSE_GLSL), pF = prog(QS, FINAL_GLSL);
+  const MAX = 8000, vb = new Float32Array(MAX * 32), buf = gl.createBuffer(), ib = gl.createBuffer(), qb = gl.createBuffer(), idx = new Uint16Array(MAX * 6); for (let i = 0; i < MAX; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  const vaS = gl.createVertexArray(); gl.bindVertexArray(vaS); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, vb.byteLength, gl.DYNAMIC_DRAW); [[0, 2, 0], [1, 2, 8], [2, 4, 16]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+  const vaQ = gl.createVertexArray(); gl.bindVertexArray(vaQ); gl.bindBuffer(gl.ARRAY_BUFFER, qb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
+  const tex = (src, w, h, lin) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const f of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, f, lin ? gl.LINEAR : gl.NEAREST); for (const f of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, f, gl.CLAMP_TO_EDGE); return t; };
+  const target = (w, h, lin) => { const t = tex(null, w, h, lin), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h }; };
+  let atlas, ground, mask, scene, comp, lit, sets = [], n = 0, cur = 0, add = false, lights = [], amb = [1, 1, 1], con = [0, 0, 0], G = null, stamps = 0, dirty = false;
+  const bindT = (u, t) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); };
+  /* 모아 둔 네모들을 한 번에 그린다 */
+  const flush = () => { if (!n) return; const m = cur === 9; gl.bindVertexArray(vaS); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, vb.subarray(0, n * 32)); const p = m ? pM : pS; gl.useProgram(p.q); if (m) gl.uniform4f(p.u.m, 2 / 432, 2 / MASK_H, -1, -1); else { if (cur === 0) gl.uniform4f(p.u.m, 2 / pf.VW, -2 / pf.VH, -1 - 2 * pf.cx / pf.VW, 1); else gl.uniform4f(p.u.m, 2 / pf.W, -2 / pf.H, -1, 1); bindT(0, atlas); gl.uniform1i(p.u.a, 0); } gl.enable(gl.BLEND); gl.blendEquation(m ? gl.MAX : gl.FUNC_ADD); gl.blendFunc(gl.ONE, m ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0); n = 0; };
+  const quad = (x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, r, g, b, a) => { if (n >= MAX) flush(); let i = n++ * 32; const d = vb; d[i] = x0; d[i + 1] = y0; d[i + 2] = u0; d[i + 3] = v0; d[i + 8] = x1; d[i + 9] = y1; d[i + 10] = u1; d[i + 11] = v0; d[i + 16] = x2; d[i + 17] = y2; d[i + 18] = u1; d[i + 19] = v1; d[i + 24] = x3; d[i + 25] = y3; d[i + 26] = u0; d[i + 27] = v1; for (let k = 0; k < 4; k++, i += 8) { d[i + 4] = r; d[i + 5] = g; d[i + 6] = b; d[i + 7] = a; } };
+  const box = (x, y, w, h, sx, sy, sw, sh, c, a) => { const A = add ? 0 : a, r = (c >> 16) / 255 * a, g = (c >> 8 & 255) / 255 * a, b = (c & 255) / 255 * a, W = ATLAS.w, H = ATLAS.h; quad(x, y, x + w, y, x + w, y + h, x, y + h, sx / W, sy / H, (sx + sw) / W, (sy + sh) / H, r, g, b, A); };
+  const full = p => { gl.bindVertexArray(vaQ); gl.useProgram(p.q); gl.disable(gl.BLEND); };
+  const go = (id, fb) => { flush(); if (cur !== id) { cur = id; gl.bindFramebuffer(gl.FRAMEBUFFER, fb.f); gl.viewport(0, 0, fb.w, fb.h); } };
+  const spr = n => S[n] || (console.warn('그림 없음', n), S.w);
+
+  Object.assign(pf, {
+    begin(l) { if (l === 0) { flush(); cur = -1; go(0, scene); lights = []; amb = [1, 1, 1]; con = [0, 0, 0]; } else { flush(); cur = -1; go(1, comp); } add = false; },
+    band(y0, y1) { flush(); cur = -1; go(9, mask); gl.enable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); let a = Math.floor(y0), left = Math.ceil(y1) - a; while (left > 0) { const m = ((a % MASK_H) + MASK_H) % MASK_H, h = Math.min(left, MASK_H - m); gl.scissor(0, m, 432, h); gl.clear(gl.COLOR_BUFFER_BIT); a += h; left -= h; } gl.disable(gl.SCISSOR_TEST); },
+    stamp(x, y, rx, ry) { if (cur !== 9) { flush(); cur = -1; go(9, mask); } const mr = Math.min(rx, ry), e = 1 + 32 / mr, m = ((y % MASK_H) + MASK_H) % MASK_H, w = rx * e, h = ry * e; for (const o of [0, MASK_H, -MASK_H]) { const c = m + o; if (c + h < 0 || c - h > MASK_H) continue; quad(x - w, c - h, x + w, c - h, x + w, c + h, x - w, c + h, -e, -e, e, e, mr / 128, 0, 0, 0); } },
+    ground(cam, tx, ty, k0, k1, edge, refill, heat, t) { flush(); cur = -1; go(0, scene); full(pG); const u = pG.u; bindT(0, ground); bindT(1, mask.t); gl.uniform1i(u.uG, 0); gl.uniform1i(u.uM, 1); gl.uniform4f(u.uA, cam, pf.H, edge, refill); gl.uniform4f(u.uB, tx, ty, k0, k1); gl.uniform2f(u.uC, heat, t); gl.uniform1f(u.uV, pf.cx); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); },
+    ambient(r, g, b) { amb = [r, g, b]; }, cone(x, y, s) { con = [x - pf.cx, y, s]; }, light(x, y, r, a, b, c) { if (lights.length < 16 && y > -r && y < pf.VH + r) lights.push([x - pf.cx, y, r, a, b, c]); },
+    view(z) { flush(); cur = -1; const s = sets[z > 1 ? 1 : 0]; pf.Z = z; if (z <= 1) pf.cx = 0; scene = s[0]; lit = s[1]; pf.VW = scene.w; pf.VH = scene.h; },
+    compose(sx, sy) { flush(); cur = -1; go(1, lit); full(pC); const u = pC.u, P = new Float32Array(64), Q = new Float32Array(64); lights.forEach((l, i) => { P.set([l[0], l[1], l[2], 1], i * 4); Q.set([l[3], l[4], l[5], 0], i * 4); }); bindT(0, scene.t); gl.uniform1i(u.uS, 0); gl.uniform4fv(u.uL, P); gl.uniform4fv(u.uK, Q); gl.uniform3fv(u.uAmb, amb); gl.uniform3fv(u.uCone, con); gl.uniform4f(u.uR, pf.VW, pf.VH, sx, sy); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); cur = -1; go(1, comp); full(pB); bindT(0, lit.t); gl.uniform1i(pB.u.a, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); },
+    end(split, flash, c, zm) { flush(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); cur = -1; gl.viewport(0, 0, cv.width, cv.height); full(pF); const u = pF.u; bindT(0, comp.t); gl.uniform1i(u.uS, 0); gl.uniform4f(u.uR, comp.w, comp.h, cv.width, cv.height); gl.uniform1f(u.uX, Math.min(3, split) * UP); gl.uniform1f(u.uZ, 1 - (calm ? 0 : Math.min(.12, zm || 0))); gl.uniform4f(u.uF, (c >> 16) / 255, (c >> 8 & 255) / 255, (c & 255) / 255, calm ? flash * .4 : flash); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); },
+    glow(o) { add = o; }, sw: n => spr(n)[2], sh: n => spr(n)[3],
+    spr(n, x, y, c, a) { const s = spr(n); box(x, y, s[2], s[3], s[0], s[1], s[2], s[3], c, a); },
+    sprx(n, cx, cy, rot, kx, ky, c, a) { const s = spr(n); if (rot === 0 && kx === 1 && ky === 1) { box(Math.round(cx - s[2] / 2), Math.round(cy - s[3] / 2), s[2], s[3], s[0], s[1], s[2], s[3], c, a); return; } spin(cx, cy, s[2] * kx / 2, s[3] * ky / 2, rot, s[0], s[1], s[2], s[3], c, a); },
+    rect(x, y, w, h, c, a) { const s = S.w; box(x, y, w, h, s[0] + .5, s[1] + .5, 0, 0, c, a); }, bit(cx, cy, w, h, rot, c, a) { const s = S.w; spin(cx, cy, w / 2, h / 2, rot, s[0] + .5, s[1] + .5, 0, 0, c, a); },
+    nine(n, x, y, w, h, c, a) { const [sx, sy, sw, sh] = spr(n), e = Math.min(sw === 20 ? 5 : 8, Math.floor(w / 2), Math.floor(h / 2)); x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h); const X = [[x, e, sx, e], [x + e, w - 2 * e, sx + e, sw - 2 * e], [x + w - e, e, sx + sw - e, e]], Y = [[y, e, sy, e], [y + e, h - 2 * e, sy + e, sh - 2 * e], [y + h - e, e, sy + sh - e, e]]; for (const q of Y) for (const p of X) if (p[1] > 0 && q[1] > 0) box(p[0], q[0], p[1], q[1], p[2], q[2], p[3], q[3], c, a); },
+    clip(x, y, w, h) { flush(); gl.enable(gl.SCISSOR_TEST); const k = cur === 0 ? 1 : UP, vh = cur === 0 ? pf.VH : pf.H; if (cur === 0) x -= pf.cx; gl.scissor(Math.round(x * k), Math.round((vh - y - h) * k), Math.max(0, Math.round(w * k)), Math.max(0, Math.round(h * k))); }, noclip() { flush(); gl.disable(gl.SCISSOR_TEST); },
+    width(s, f) { let w = 0; const g = F[f].g; for (const ch of s) w += (g[ch] || g['?'] || [0, 0, 0, 0, 0, 0, 6])[6]; return w; },
+    text(s, x, y, f, c, a, al) { if (al) x -= pf.width(s, f) * al; x = Math.round(x); y = Math.round(y); const g = F[f].g; for (const ch of s) { const q = g[ch]; if (!q) { if (ch !== ' ') miss(ch, f); x += 6; continue; } if (q[2]) box(x + q[4], y + q[5], q[2], q[3], q[0], q[1], q[2], q[3], c, a); x += q[6]; } },
+    textx(s, cx, cy, f, k, rot, c, a) { const g = F[f].g, w = pf.width(s, f), h = F[f].h, C = Math.cos(rot), D = Math.sin(rot); let x = -w / 2; if (rot === 0 && k === 1) { pf.text(s, cx - w / 2, cy - h / 2, f, c, a, 0); return; } for (const ch of s) { const q = g[ch]; if (!q) { if (ch !== ' ') miss(ch, f); x += 6; continue; } if (q[2]) { const ox = (x + q[4] + q[2] / 2) * k, oy = (-h / 2 + q[5] + q[3] / 2) * k; spin(cx + ox * C - oy * D, cy + ox * D + oy * C, q[2] * k / 2, q[3] * k / 2, rot, q[0], q[1], q[2], q[3], c, a); } x += q[6]; } },
+    wrap(s, f, w) { const out = []; let l = ''; for (const word of s.split(' ')) { const t = l ? l + ' ' + word : word; if (pf.width(t, f) > w && l) { out.push(l); l = word; } else l = t; } out.push(l); return out; },
+    load(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, save(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* 저장이 막힌 곳에서는 그냥 넘어간다 */ } },
+    play(n, v, r) { if (!AC || !SND[n] || AC.state !== 'running') return; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = SND[n]; s.playbackRate.value = r; g.gain.value = v * .8; s.connect(g).connect(out); s.start(); },
+    loop(n, v, r) { if (!AC || !SND[n]) return; let l = LOOPS[n]; if (!l) { if (v <= 0) return; const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = SND[n]; s.loop = true; g.gain.value = 0; s.connect(g).connect(out); s.start(); l = LOOPS[n] = { s, g }; } l.g.gain.setTargetAtTime(v, AC.currentTime, .04); l.s.playbackRate.setTargetAtTime(r, AC.currentTime, .05); },
+    mute(o) { muted = o; if (master) master.gain.value = o ? 0 : 1; },
+    /* 배경 음악: 세 겹을 같이 틀어 두고 겹마다 크기만 바꾼다. cut 이 낮을수록 먹먹하다 */
+    music(a, b, c, cut) { if (!AC || AC.state !== 'running') return; if (!MU) { if (!window.MUSIC || MUL) return; MUL = true; Promise.all(window.MUSIC.src.map(t => { const s = atob(t), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return AC.decodeAudioData(u.buffer); })).then(bs => { const f = AC.createBiquadFilter(), d = AC.createGain(), at = AC.currentTime + .1; f.type = 'lowpass'; f.frequency.value = 600; f.connect(d).connect(master); MU = { f, d, g: bs.map(b => { const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = b; s.loop = true; s.loopStart = .5; s.loopEnd = .5 + window.MUSIC.len; g.gain.value = 0; s.connect(g).connect(f); s.start(at, .5); return g; }), v: [] }; window.MUSIC.src = null; }).catch(() => {}); return; }
+      [a, b, c].forEach((v, i) => { if (MU.v[i] !== v) { MU.v[i] = v; MU.g[i].gain.setTargetAtTime(v, AC.currentTime, v > 0 ? .12 : .35); } }); if (MU.v[3] !== cut) { MU.v[3] = cut; MU.f.frequency.setTargetAtTime(cut, AC.currentTime, .18); } },
+    /* 큰 소리가 날 때 음악이 잠깐 비켜 준다 */
+    duck(k) { if (!MU) return; const g = MU.d.gain, t = AC.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(1 - k, t, .015); g.setTargetAtTime(1, t + .16, .28); },
+    buzz(ms) { if (!muted && !calm && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) try { navigator.vibrate(ms); } catch (e) { /* 안 되는 기기 */ } }
+  });
+  const miss = (ch, f) => { if (!missed[ch + f]) { missed[ch + f] = 1; console.warn('글자 없음', ch, f); } }, missed = pf.missed = {};
+  const spin = (cx, cy, hw, hh, rot, sx, sy, sw, sh, c, a) => { const A = add ? 0 : a, r = (c >> 16) / 255 * a, g = (c >> 8 & 255) / 255 * a, b = (c & 255) / 255 * a, C = Math.cos(rot), D = Math.sin(rot), W = ATLAS.w, H = ATLAS.h, ax = hw * C, ay = hw * D, bx = -hh * D, by = hh * C; quad(cx - ax - bx, cy - ay - by, cx + ax - bx, cy + ay - by, cx + ax + bx, cy + ay + by, cx - ax + bx, cy - ay + by, sx / W, sy / H, (sx + sw) / W, (sy + sh) / H, r, g, b, A); };
+  /* 소리: 첫 손짓 뒤에만 켜진다 */
+  let AC, out, master, muted = false, MU = null, MUL = false; const SND = {}, LOOPS = {}; const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const wake = () => { if (!AC) { const K = window.AudioContext || window.webkitAudioContext; if (!K) return; AC = new K(); const cp = AC.createDynamicsCompressor(); cp.threshold.value = -14; cp.ratio.value = 5; cp.attack.value = .002; cp.release.value = .12; out = AC.createGain(); out.gain.value = .9; master = AC.createGain(); master.gain.value = muted ? 0 : 1; out.connect(cp).connect(master).connect(AC.destination); for (const n in SFX) { const b = atob(SFX[n]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); AC.decodeAudioData(u.buffer, d => { SND[n] = d; }, () => {}); } } if (AC.state !== 'running') AC.resume(); };
+  addEventListener('visibilitychange', () => { if (AC) document.hidden ? AC.suspend() : AC.resume(); });
+  /* 크기: 안쪽은 늘 가로 216 도트, 세로는 화면 비율에 맞춰 360~480 */
+  let sc = 1; const fit = () => { const w = innerWidth, h = innerHeight, H = Math.max(404, Math.min(480, Math.round(216 * h / w / 2) * 2)); sc = Math.min(w / 216, h / H); const dp = Math.min(4, Math.max(1, Math.round(sc * Math.min(3, devicePixelRatio || 1)))); cv.style.width = Math.round(216 * sc) + 'px'; cv.style.height = Math.round(H * sc) + 'px'; cv.width = 216 * dp; cv.height = H * dp; if (H !== pf.H || !scene) { pf.H = H; for (const t of [comp, ...sets.flat()]) if (t) { gl.deleteTexture(t.t); gl.deleteFramebuffer(t.f); } sets = [[target(216, H, false), target(216, H, false)], [target(324, H * 1.5, false), target(324, H * 1.5, false)]]; comp = target(216 * UP, H * UP, true); pf.view(pf.Z); mLo = mHi = -9999; } };
+  const pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 216, (e.clientY - r.top) / r.height * pf.H]; };
+  pf.start = () => {
+    const img = s => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = s; });
+    Promise.all([img(ATLAS_PNG), img(GROUND_PNG)]).then(([a, g]) => {
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); atlas = tex(a); ground = tex(g); mask = target(432, MASK_H, false); fit(); addEventListener('resize', fit); document.getElementById('msg').remove(); boot();
+      let id = null; cv.addEventListener('pointerdown', e => { e.preventDefault(); wake(); if (id !== null) return; id = e.pointerId; try { cv.setPointerCapture(id); } catch (x) { /* 없어도 됨 */ } onDown(...pos(e)); }); cv.addEventListener('pointermove', e => { if (e.pointerId === id) onMove(...pos(e)); }); const up = e => { if (e.pointerId !== id) return; id = null; onUp(...pos(e)); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('contextmenu', e => e.preventDefault());
+      const KEY = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'space', KeyR: 'r' }; addEventListener('keydown', e => { const k = KEY[e.code]; if (k) { e.preventDefault(); wake(); if (!e.repeat) onKey(k, true); } }); addEventListener('keyup', e => { const k = KEY[e.code]; if (k) onKey(k, false); });
+      let last = 0; const frame = t => { const dt = last ? (t - last) / 1000 : 0; last = t; if (!pf.hold) { tick(dt); draw(); } requestAnimationFrame(frame); }; requestAnimationFrame(frame);
+    }).catch(e => { document.getElementById('msg').textContent = '불러오지 못함: ' + e; });
+  };
+  return pf;
+})();
+
+PF.start();
+</script>
+<script src="music.js" async></script>
+</body>
+</html>
