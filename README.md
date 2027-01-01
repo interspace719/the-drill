@@ -1,3 +1,36 @@
+# The DRILL 개조 시험판 (trial 브랜치)
+
+원본은 `main` 브랜치에 그대로 있습니다. 이 브랜치는 규칙을 크게 바꾼 시험판이고 웹 판만 있습니다.
+
+- 바로 하기: `dist/web/index.html` 을 더블클릭. `assets.js` 와 `music.js` 가 같은 폴더에 있어야 합니다.
+- 코드는 `js/*.js` 를 직접 고칩니다. `src/*.ts` 와 `love/` 는 원본 것이라 시험판에는 쓰이지 않습니다.
+
+```
+pip install -r requirements.txt
+python art/build.py      # 그림, 새 글자, 부품 모양(SHAPES)이나 등급을 고쳤을 때
+python audio/make.py     # 효과음
+python audio/music.py    # 배경 음악 (ffmpeg 필요)
+python web/build.py      # 마지막에 항상. dist/web 을 다시 묶음
+node test/bot.js 50      # 봇 세 종류의 성공률과 발진 시간
+node test/balance.js x 300   # 부품별 성공률
+python test/tools/monkey.py "1" 40   # 무작위 조작 시험
+```
+
+| 위치 | 내용 |
+|---|---|
+| `js/core.js` | 부품, 모양, 등급, 짝 조합, 확률, 난이도(`TUNE`), 층 길이(`LEN`) |
+| `js/fly.js` | 비행, 부품 효과, 연속 파괴, 타격 연출 |
+| `js/shop.js` | 조립장, 등급 등장 연출 |
+| `js/main.js` | 화면 흐름, 저장, 장면별 음악(`bgm`) |
+
+정해진 것: 발진은 문마다 4번이고 문을 부수면 다시 참. 항상 맨 밑에서 출발하고 뚫은 층은 질주. 부스트는 마지막 연료 10%. 바위는 크기로만 구별. 폭탄 대신 울림 수정. 부품은 코어 5~8칸, 일반 3~4칸, 보조 1~2칸. 등급은 보통, 고급, 희귀, 전설.
+
+남들이 하는 웹 주소는 `gh-pages` 브랜치(= `dist/web` 내용)로 엽니다.
+
+---
+
+아래는 원본 설명입니다.
+
 # The DRILL
 
 지하 마을에서 드릴선을 조립해 천장을 뚫고 올라가는 솔로 2D 도트 게임. 지금은 난이도 1만 있는 미리보기 판입니다. 같은 소스에서 웹 판과 러브(LÖVE) 판이 함께 나옵니다.

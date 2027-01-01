@@ -377,8 +377,15 @@ for y, rw in enumerate(('....a....', '...aba...', 'aaaabaaaa', '.abbbbba.', '..a
         if ch == 'a': q.p(x, y, 'y2')
         if ch == 'b': q.p(x, y, 'y4')
 S['star'] = q
-q = Px(9, 14); q.tubev(0, 3, 9, 11, BLUE, hi=.3); q.rect(3, 0, 3, 3, 'k'); q.p(4, 1, 's4'); q.hl(1, 6, 7, 'n4'); S['o2'] = q
-q = Px(9, 14); q.rect(0, 3, 9, 11, 'k'); q.rect(1, 4, 7, 9, 'k2'); q.rect(3, 0, 3, 3, 'k'); S['o2e'] = q
+def miniship(on):
+    q = Px(9, 14)
+    for i, w in enumerate((1, 3, 3, 5, 5, 7)): q.rect(4 - w // 2, i + 1, w, 1, ('r4' if i % 2 else 'n4') if on else 's0')
+    q.rect(1, 7, 7, 5, 'y3' if on else 's0'); q.rect(3, 8, 3, 3, 'b3' if on else 'k2'); q.rect(2, 12, 2, 1, 's2' if on else 's0'); q.rect(5, 12, 2, 1, 's2' if on else 's0')
+    return q.outline('k' if on else 's1')
+
+
+S['o2'] = miniship(True)
+S['o2e'] = miniship(False)
 
 
 def icon(rows, m, name):
@@ -397,6 +404,7 @@ icon(['..aaaaa..', '.abbbbba.', 'abbcccbba', 'abbcbbbba', 'abbcccbba', 'abbbbcbb
 icon(['..a..', '.aba.', 'abbba', '.aba.', '..a..'], dict(a='y2', b='y4'), 'dot')
 
 
+icon(['..aaaaa..', '.abbbbba.', 'abbcccbba', 'abca.acba', 'abc...cba', 'abca.acba', 'abbcccbba', '.abbbbba.', '..aaaaa..'], dict(a='n0', b='n3', c='n1'), 'fN')
 def relic(fn, name): q = Px(22, 22); fn(q); S['rl_' + name] = q
 
 

@@ -1,10 +1,10 @@
 /* 땅: 깎인 깊이(uM)로 굴을 그린다. 지층마다 깎이는 모습이 다르다 */
-const GROUND_GLSL = `varying vec2 v; uniform sampler2D uG, uM; uniform vec4 uA, uB; uniform vec2 uC;
-float F(vec2 w){ return (texture2D(uM, vec2((clamp(w.x, 0., 215.) + .5) / 216., (mod(w.y, 1024.) + .5) / 1024.)).r - .5) * 64.; }
-vec3 T(float i, vec2 w){ float c = mod(i, 5.), r = floor(i / 5.); return texture2D(uG, (vec2(c * 216. + clamp(w.x, 0., 215.), r * 256. + 255. - mod(w.y, 256.)) + .5) / vec2(1080., 768.)).rgb; }
+const GROUND_GLSL = `varying vec2 v; uniform sampler2D uG, uM; uniform vec4 uA, uB; uniform vec2 uC; uniform float uV;
+float F(vec2 w){ return (texture2D(uM, vec2((clamp(w.x, 0., 431.) + .5) / 432., (mod(w.y, 1024.) + .5) / 1024.)).r - .5) * 64.; }
+vec3 T(float i, vec2 w){ float c = mod(i, 5.), r = floor(i / 5.); return texture2D(uG, (vec2(c * 216. + clamp(w.x < 216. ? w.x : 431. - w.x, 0., 215.), r * 256. + 255. - mod(w.y, 256.)) + .5) / vec2(1080., 768.)).rgb; }
 float N(vec2 w){ return 1.1 * sin(w.x * .23 + w.y * .17) + .8 * sin(w.y * .41 - w.x * .13) + .5 * sin(w.x * .61 + w.y * .07); }
 void main(){
-  vec2 p = floor(gl_FragCoord.xy), w = vec2(p.x, p.y + uA.x); float k = w.y < uA.z ? uB.z : uB.w; vec2 tip = uB.xy; vec3 c = T(k, w); bool rock = k == 2. || k == 5., sand = k == 3., hot = k == 4.;
+  vec2 p = floor(gl_FragCoord.xy), w = vec2(p.x + uV, p.y + uA.x); float k = w.y < uA.z ? uB.z : uB.w; vec2 tip = uB.xy; vec3 c = T(k, w); bool rock = k == 2. || k == 5., sand = k == 3., hot = k == 4.;
   float f0 = F(w), f = f0 + N(w) * .55, near = 0.; if (w.y < 0. && w.y < -112.) f = -20.;
   if (rock) { vec3 cr = T(k == 2. ? 6. : 7., w); f += (dot(c, vec3(.33)) - .32) * 5.; float dt = length((w - tip) * vec2(1., .95)); near = max(clamp(1.15 - dt / 78., 0., 1.) * uC.x, clamp(1. + f0 / 15., 0., 1.) * .8); if (near > .30 + .16 * sin(w.x * .5) * sin(w.y * .37)) c = cr; }
   if (f <= 0.) { float d = -f, lit = F(w + vec2(-2., 2.)) - f0;
@@ -24,6 +24,6 @@ void main(){ vec2 p = floor(gl_FragCoord.xy); vec2 q = vec2(p.x, uR.y - 1. - p.y
   if (uCone.z > 0.) { vec2 d = q - uCone.xy; float r = length(d), a = abs(atan(d.x, -d.y)); l += vec3(1., .86, .62) * uCone.z * clamp(1.2 - a / .62, 0., 1.) * clamp(1.05 - r / 190., 0., 1.); }
   l = uAmb + floor(l * 9. + B(p) * .85) / 9.; vec2 s = (clamp(p + vec2(uR.z, uR.w), vec2(0.), uR.xy - 1.) + .5) / uR.xy; gl_FragColor = vec4(min(texture2D(uS, s).rgb * min(l, vec3(1.7)), 1.), 1.); }`;
 /* 마무리: 도트 크기로 또렷하게 키우고, 아주 옅은 가로줄과 가장자리 어둠 */
-const FINAL_GLSL = `varying vec2 v; uniform sampler2D uS; uniform vec4 uR, uF; uniform float uX;
+const FINAL_GLSL = `varying vec2 v; uniform sampler2D uS; uniform vec4 uR, uF; uniform float uX, uZ;
 vec3 S(vec2 u){ vec2 t = u * uR.xy, f = fract(t - .5), k = uR.zw / uR.xy; f = clamp((f - .5) * k + .5, 0., 1.); return texture2D(uS, (floor(t - .5) + .5 + f) / uR.xy).rgb; }
-void main(){ vec2 e = vec2(uX / uR.x, 0.); vec3 c = uX > .15 ? vec3(S(v + e).r, S(v).g, S(v - e).b) : S(v); float y = fract(v.y * uR.y); c *= uR.w / uR.y > 2.5 ? (y < .18 ? .93 : 1.) : 1.; vec2 d = v - .5; c *= 1. - dot(d, d) * .30; gl_FragColor = vec4(mix(c, uF.rgb, min(uF.a, .75)), 1.); }`;
+void main(){ vec2 z = (v - vec2(.5, .56)) * uZ + vec2(.5, .56), e = vec2(uX / uR.x, 0.); vec3 c = uX > .15 ? vec3(S(z + e).r, S(z).g, S(z - e).b) : S(z); float y = fract(v.y * uR.y / 3.); c *= uR.w * 3. / uR.y > 2.5 ? (y < .18 ? .93 : 1.) : 1.; vec2 d = v - .5; c *= 1. - dot(d, d) * .30; gl_FragColor = vec4(mix(c, uF.rgb, min(uF.a, .75)), 1.); }`;
